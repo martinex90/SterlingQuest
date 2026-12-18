@@ -295,7 +295,8 @@ Records a play session (positions, quests, flights, boats, hearths, dungeons, le
 - **Catch-up: hide grey quests, and quests you can never take (contributed):** two rows in Options > Sync under "include quests they only picked up".
   - "Show quests you can never take" (`catchupShowNever`, off): `S.CatchupZones` leaves out quests whose `S.QuestOutOfReach` reason is in `FOREVER` (wrong class, wrong race, another quest replaced it, blocked by a quest you finished). Profession, reputation and holiday quests stay listed: those can change. On: listed under "Not available to you". Never in the path either way.
   - "Hide grey quests" (`catchupHideGrey`, off): leaves out quests more levels under you than the game's trivial range, `UnitQuestTrivialLevelRange("player")` else `GetQuestGreenRange`, both through pcall; no answer = nothing is grey. A Questie `questLevel` of 0 or less (scales with you) is never grey.
+  - A grey quest stays when a listed quest that isn't grey needs it first, so the start of a long chain (The Missing Diplomat runs 20+ levels) shows where to begin, even in another zone. `markNeeded` walks up from every listed non-grey quest: all of `preQuestGroup`, and `preQuestSingle` unless you've done one of them. A chain that's grey up to the last part your partner did is left out.
   - Quests in your log are never left out. The filter runs where the zone lists are built and both options plus your level are in the cache stamp, so zone counts match the list and a zone with nothing left drops out.
   - `S.CatchupPlan` asks "never" before "level too high", so a warrior quest above your level says "wrong class", not "needs lvl 45".
-  - `qa/t_catchuphide.py` (30 checks).
+  - `qa/t_catchuphide.py` (35 checks).
 - Older history: 5.29 objective steps record their text; 5.30 internal rename to SterlingQuest, sync 6; 5.31 icon, right-click menu, rename and delete for any session, Restore button.

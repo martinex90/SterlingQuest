@@ -249,6 +249,32 @@ local function isGrey(qid, myLevel, range)
     return type(level) == "number" and level > 0 and myLevel - level > range
 end
 
+-- Marks the listed quests this one needs first, all the way up its chain. Every quest of preQuestGroup is needed;
+-- any one of preQuestSingle will do, so none of those once you've done one.
+local function markNeeded(qid, listed, needed, depth)
+    if depth > 30 then return end
+
+    local grp, pre = Q(qid, "preQuestGroup"), Q(qid, "preQuestSingle")
+    local wants = {}
+
+    if type(grp) == "table" then for _, preQid in ipairs(grp) do wants[#wants + 1] = preQid end end
+    if type(pre) == "table" then
+        local doneOne = false
+
+        for _, preQid in ipairs(pre) do if preQid > 0 and S.IsFlaggedDone(preQid) then doneOne = true end end
+
+        if not doneOne then for _, preQid in ipairs(pre) do wants[#wants + 1] = preQid end end
+    end
+
+    for _, preQid in ipairs(wants) do
+        if preQid > 0 and listed[preQid] and not needed[preQid] then
+            needed[preQid] = true
+
+            markNeeded(preQid, listed, needed, depth + 1)
+        end
+    end
+end
+
 -- Zones: { { key=areaId, name=, map=uiMapId, quests={qid,...}, count= }, ... } sorted by name
 function S.CatchupZones(partner)
     local snap = partner and S.snaps[partner]
@@ -269,23 +295,16 @@ function S.CatchupZones(partner)
     local byZone = {}
     local range = hideGrey and greyRange()
     local reach = {}
+    local listed, grey, needed = {}, {}, {}
 
-    -- Adds one of the partner's quests to its zone, unless you've done it already or Options leave it out
+    -- Lists one of the partner's quests, unless you've done it already or Options leave it out. Never one in your log.
     local function consider(qid)
         if S.IsFlaggedDone(qid) then return end
+        if not S.log[qid] and not showNever and FOREVER[S.QuestOutOfReach(qid, reach) or ""] then return end
 
-        -- grey quests and quests you can never take, but never one in your log
-        if not S.log[qid] then
-            if range and isGrey(qid, myLevel, range) then return end
-            if not showNever and FOREVER[S.QuestOutOfReach(qid, reach) or ""] then return end
-        end
+        listed[qid] = true
 
-        local zone = zoneOf(qid)
-
-        if not zone then return end
-
-        byZone[zone] = byZone[zone] or {}
-        byZone[zone][#byZone[zone] + 1] = qid
+        if range and not S.log[qid] and isGrey(qid, myLevel, range) then grey[qid] = true end
     end
 
     for qid in pairs(snap.completed or {}) do consider(qid) end
@@ -293,6 +312,18 @@ function S.CatchupZones(partner)
     -- quests they only picked up (not turned in) stay out unless you ask for them in Options
     if S.Opt("catchupLog", false) then
         for qid in pairs(snap.log or {}) do if not (snap.completed and snap.completed[qid]) then consider(qid) end end
+    end
+
+    -- a grey quest stays when a listed quest that isn't grey needs it first: the start of a long chain shows where to begin
+    if next(grey) then for qid in pairs(listed) do if not grey[qid] then markNeeded(qid, listed, needed, 0) end end end
+
+    for qid in pairs(listed) do
+        local zone = (needed[qid] or not grey[qid]) and zoneOf(qid)
+
+        if zone then
+            byZone[zone] = byZone[zone] or {}
+            byZone[zone][#byZone[zone] + 1] = qid
+        end
     end
 
     local zones = {}
