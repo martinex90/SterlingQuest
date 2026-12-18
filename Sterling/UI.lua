@@ -2164,7 +2164,17 @@ local function BuildOptions(outer)
     end
 
     Row("Catch-up tab", "catchupTab", true, function() if S.UI_TabShown then S.UI_TabShown("catchup", S.Opt("catchupTab", true)) end if not S.Opt("catchupTab", true) and current == "catchup" then S.UI_Tab("sync") end end, "Quests a partner finished in a zone that you haven't, as a plan and a path. Needs Questie.")
-    Row("Catch-up: include quests they only picked up", "catchupLog", false, function() if SterlingQuestDB.catchup then local catchup = SterlingQuestDB.catchup; S.CatchupStart(catchup.who, catchup.zone, true) end S.UI_Update() end, "Off: Catch-up only lists quests your partner turned in. On: quests still sitting in their log are added too.")
+
+    -- Rebuilds the catch-up path you're following after a Catch-up option changes
+    local function catchupChanged()
+        if SterlingQuestDB.catchup then local catchup = SterlingQuestDB.catchup; S.CatchupStart(catchup.who, catchup.zone, true) end
+
+        S.UI_Update()
+    end
+
+    Row("Catch-up: include quests they only picked up", "catchupLog", false, catchupChanged, "Off: Catch-up only lists quests your partner turned in. On: quests still sitting in their log are added too.")
+    Row("Catch-up: hide grey quests", "catchupHideGrey", false, catchupChanged, "On: quests the game shows grey (far under your level) are left out. Quests in your log always show.")
+    Row("Catch-up: show quests you can never take", "catchupShowNever", false, catchupChanged, "Off: quests for another class or race, or that another quest replaced, are left out. On: listed under Not available to you. Never in the path.")
 
     local r3 = Button(page, "Send my log now", 110); r3:SetPoint("TOPLEFT", 4, y); r3:SetScript("OnClick", function() S.SyncWith(nil, "send") end)
 
