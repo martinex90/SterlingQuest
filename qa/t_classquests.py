@@ -31,8 +31,6 @@ local REASON = { [10] = "Unavailable: Class requirement", [11] = "Unavailable: I
 DB.IsDoable = function(id) if REASON[id] then return false end return base(id) end
 DB.IsDoableVerbose = function(id, ...) if REASON[id] then return REASON[id], true, 1 end return baseVerbose(id, ...) end
 S.ReadCompleted = function() return { [6] = true } end
--- these checks read the reasons, so list quests you can never take (left out by default, see t_catchuphide.py)
-SterlingQuestDB.opts.catchupShowNever = true
 SterlingQuestDB.partners = { { name = "Brannoc Ashvale", on = true, k1 = "aa", k2 = "bb", class = "WARRIOR" } }
 S.snaps["Brannoc Ashvale"] = { log = {}, completed = { [1] = true, [3] = true, [7] = true, [10] = true, [11] = true, [12] = true, [13] = true, [15] = true,
   [16] = true, [17] = true, [18] = true }, rank = {}, seq = 3, at = time() - 100, level = 39, source = "live", name = "Brannoc Ashvale" }
