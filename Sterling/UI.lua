@@ -856,6 +856,9 @@ local function Check(parent, label, key, default, y, onchange)
     checkbox:SetChecked(S.Opt(key, default))
     checkbox:SetScript("OnClick", function(self) SterlingQuestDB.opts[key] = self:GetChecked() and true or false; if onchange then onchange() end end)
 
+    -- read the value again when shown: something else (like Catch-up's Hide unavailable quests line) may have changed it
+    checkbox:HookScript("OnShow", function(self) self:SetChecked(S.Opt(key, default)) end)
+
     return checkbox
 end
 
@@ -2137,8 +2140,8 @@ local function BuildOptions(outer)
     end
 
     Row("Catch-up: include quests they only picked up", "catchupLog", false, catchupChanged, "Off: Catch-up only lists quests your partner turned in. On: quests still sitting in their log are added too.")
-    Row("Catch-up: hide grey quests", "catchupHideGrey", false, catchupChanged, "On: quests the game shows grey (far under your level) are left out. Quests in your log always show.")
-    Row("Catch-up: show quests you can never take", "catchupShowNever", false, catchupChanged, "Off: quests for another class or race, or that another quest replaced, are left out. On: listed under Not available to you. Never in the path.")
+    Row("Catch-up: hide low-level (grey) quests", "catchupHideGrey", false, catchupChanged, "On: quests the game shows grey are left out, unless a later part of the chain your partner did isn't grey. Quests in your log always show.")
+    Row("Catch-up: hide unavailable quests", "catchupHideUnavailable", false, catchupChanged, "On: quests you can't take (another class or race, a profession, replaced by another quest...) are left out. Off: listed under Not available to you. Never in the path.")
 
     local r3 = Button(page, "Send my log now", 110); r3:SetPoint("TOPLEFT", 4, y); r3:SetScript("OnClick", function() S.SyncWith(nil, "send") end)
 
@@ -2584,7 +2587,26 @@ local function BuildCatchup(page)
         row.lvl = row:CreateFontString(nil, "OVERLAY", S.FONT_SMALL); row.lvl:SetPoint("RIGHT", -4, 0); row.lvl:SetWidth(34); row.lvl:SetJustifyH("RIGHT"); row.lvl:SetWordWrap(false)
         row.meta = row:CreateFontString(nil, "OVERLAY", S.FONT_SMALL); row.meta:SetPoint("LEFT", row.text, "RIGHT", 8, 0); row.meta:SetPoint("RIGHT", row.lvl, "LEFT", -8, 0); row.meta:SetJustifyH("RIGHT"); row.meta:SetWordWrap(false); row.meta:SetTextColor(.7, .74, .84)
 
+        -- the "Hide unavailable quests" line under that group turns the option on, and says where to undo it
+        row:SetScript("OnClick", function()
+            if not row.link then return end
+
+            SterlingQuestDB.opts.catchupHideUnavailable = true
+
+            msg("Catch-up: unavailable quests are hidden. Options > Sync turns them back on.")
+
+            if SterlingQuestDB.catchup then local catchup = SterlingQuestDB.catchup; S.CatchupStart(catchup.who, catchup.zone, true) end
+
+            S.UI_Update()
+        end)
+
         row:SetScript("OnEnter", function(self)
+            if row.link then
+                GameTooltip:SetOwner(self, "ANCHOR_RIGHT"); GameTooltip:AddLine("Hide unavailable quests", 1, 1, 1)
+                GameTooltip:AddLine("Leaves out quests you can't take, here and in the zone counts. Options > Sync turns them back on.", .56, .6, .7, true)
+                GameTooltip:Show(); return
+            end
+
             if not row.it then return end
 
             local item = row.it
@@ -2773,6 +2795,9 @@ local function UpdateCatchup(page)
 
             if item.chain then flat[#flat + 1] = { chain = item } end     -- one compact line: what this quest leads to
         end
+
+        -- under "Not available to you": a quiet line that hides them (Options > Sync > Catch-up: hide unavailable quests)
+        if group.key == "other" then flat[#flat + 1] = { link = true } end
     end
 
     local visible = math.floor((page.plan:GetHeight() or 200) / page.PH)
@@ -2788,8 +2813,12 @@ local function UpdateCatchup(page)
 
         r.it = row.it or row.chain
         r.chainRow = row.chain ~= nil
+        r.link = row.link == true
 
-        if row.chain then
+        if row.link then
+            r.text:SetText("        |cff8a93a8Hide unavailable quests|r"); r.text:SetWidth(0); r.text:SetWidth(math.min(r.text:GetStringWidth() or 200, 300))
+            r.meta:SetText(""); r.lvl:SetText(""); r.hl:SetAlpha(1)
+        elseif row.chain then
             local names = {}
 
             for _, chainQuest in ipairs(row.chain.chain) do names[#names + 1] = chainQuest.name end

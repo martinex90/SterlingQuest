@@ -1,7 +1,7 @@
-# Catch-up's two list options. Default: quests you can never take (another class or race, replaced by another quest)
-# are left out, and "show quests you can never take" lists them under "Not available to you". "Hide grey quests" leaves
-# out quests the game shows grey, from its own trivial range, except where a listed quest that isn't grey needs them first
-# (the start of a long chain). Zone counts always match the list.
+# Catch-up's two list options, both off by default. "Hide unavailable quests" (also a quiet line under "Not available to
+# you" in the tab) leaves out that whole group: another class or race, a profession, replaced by another quest and the rest.
+# "Hide low-level (grey) quests" leaves out quests the game shows grey, from its own trivial range, except where a listed
+# quest that isn't grey needs them first (the start of a long chain). Zone counts always match the list.
 import sim
 ok = True
 def check(name, cond, extra=""):
@@ -25,6 +25,8 @@ Q[23] = { name = "Warrior Banner", zoneOrSort = 800, requiredLevel = 45, questLe
 Q[24] = { name = "Replaced Errand", zoneOrSort = 500, requiredLevel = 30, questLevel = 33, startedBy = { { 11 } }, finishedBy = { { 11 } } }
 Q[25] = { name = "Edge of Grey", zoneOrSort = 500, requiredLevel = 28, questLevel = 30, startedBy = { { 11 } }, finishedBy = { { 11 } } }
 Q[26] = { name = "Scaling Task", zoneOrSort = 500, requiredLevel = 10, questLevel = -1, startedBy = { { 11 } }, finishedBy = { { 11 } } }
+Q[27] = { name = "Odd One", zoneOrSort = 500, requiredLevel = 30, questLevel = 34, startedBy = { { 11 } }, finishedBy = { { 11 } } }
+Q[28] = { name = "Later On", zoneOrSort = 500, requiredLevel = 41, questLevel = 42, startedBy = { { 11 } }, finishedBy = { { 11 } } }
 -- chains: grey at the start but worth doing at the end; grey all the way; and one that starts in another zone (like The Missing Diplomat)
 Q[30] = { name = "Grey Start", zoneOrSort = 500, requiredLevel = 20, questLevel = 25, startedBy = { { 10 } }, finishedBy = { { 10 } } }
 Q[31] = { name = "Grey Middle", zoneOrSort = 500, requiredLevel = 22, questLevel = 27, preQuestSingle = { 30 }, startedBy = { { 10 } }, finishedBy = { { 10 } } }
@@ -37,14 +39,16 @@ local DB = QuestieLoader:ImportModule("QuestieDB")
 local base, baseVerbose = DB.IsDoable, DB.IsDoableVerbose
 local REASON = { [10] = "Unavailable: Class requirement", [11] = "Unavailable: Incomplete pre-quest", [17] = "Unavailable: Profession missing",
   [23] = "Unavailable: Class requirement", [24] = "Unavailable: Exclusive quest completed", [31] = "Unavailable: Incomplete pre-quest",
-  [32] = "Unavailable: Incomplete pre-quest", [34] = "Unavailable: Incomplete pre-quest group", [37] = "Unavailable: Incomplete pre-quest" }
+  [32] = "Unavailable: Incomplete pre-quest", [34] = "Unavailable: Incomplete pre-quest group", [37] = "Unavailable: Incomplete pre-quest",
+  [27] = "Unavailable: Odd requirement" }
 DB.IsDoable = function(id) if REASON[id] then return false end return base(id) end
 DB.IsDoableVerbose = function(id, ...) if REASON[id] then return REASON[id], true, 1 end return baseVerbose(id, ...) end
 UnitQuestTrivialLevelRange = function(unit) return unit == "player" and 8 or nil end
 S.ReadCompleted = function() return { [6] = true } end
 SterlingQuestDB.partners = { { name = "Brannoc Ashvale", on = true, k1 = "aa", k2 = "bb", class = "WARRIOR" } }
 S.snaps["Brannoc Ashvale"] = { log = {}, completed = { [1] = true, [10] = true, [11] = true, [17] = true, [20] = true, [21] = true, [22] = true, [23] = true,
-  [24] = true, [25] = true, [26] = true, [30] = true, [31] = true, [32] = true, [33] = true, [34] = true, [36] = true, [37] = true }, rank = {}, seq = 3,
+  [24] = true, [25] = true, [26] = true, [30] = true, [31] = true, [32] = true, [33] = true, [34] = true, [36] = true, [37] = true, [27] = true,
+  [28] = true }, rank = {}, seq = 3,
   at = time() - 100, level = 39, source = "live", name = "Brannoc Ashvale" }
 ''')
 
@@ -84,38 +88,59 @@ for _, f in ipairs(FRAMES) do
 end
 return false''' % label)
 
-# --- defaults
+# The Catch-up tab's rows on screen, as "text | details", scrolled to the bottom (where "Not available to you" is)
+def shown():
+    return [str(t) for t in do('''local p = S.UI_Page("catchup"); p.offset = 999; S.UI_Update()
+local out = {}; for _, r in ipairs(p.planRows) do if r:IsShown() then out[#out + 1] = (r.text:GetText() or "") .. " | " .. (r.meta:GetText() or "") end end return out''').values()]
+
+# --- defaults: everything listed, unavailable quests under "Not available to you"
 items, total = plan()
 zs = zones()
-check("default: another class's quest is left out", 10 not in items, items.get(10))
-check("default: so is the quest behind it", 11 not in items, items.get(11))
-check("default: a quest another quest replaced is left out", 24 not in items, items.get(24))
-check("default: a profession quest stays listed with its reason", items.get(17) == ("other", "needs a profession"), items.get(17))
-check("default: a zone with only another class's quests is gone", 800 not in zs, zs)
-check("default: grey quests still show", 20 in items and 700 in zs, (sorted(items), zs))
+check("default: another class's quest under Not available to you, 'wrong class'", items.get(10) == ("other", "wrong class"), items.get(10))
+check("default: the quest behind it too", items.get(11) == ("other", "wrong class"), items.get(11))
+check("default: 'another quest replaced it'", items.get(24) == ("other", "another quest replaced it"), items.get(24))
+check("default: a profession quest says 'needs a profession'", items.get(17) == ("other", "needs a profession"), items.get(17))
+check("default: a reason without plain words keeps Questie's", items.get(27) == ("other", "Odd requirement"), items.get(27))
+check("default: the zone with only a warrior quest is listed", zs.get(800) == 1, zs)
+items800, _ = plan(800)
+check("default: a warrior quest above your level says 'wrong class', not 'needs lvl'", items800 and items800.get(23) == ("other", "wrong class"), items800)
+check("default: grey quests show", 20 in items and 700 in zs, (sorted(items), zs))
 good, bad = counts_match()
 check("default: every zone's count matches its list", good, bad)
-check("default: the options are off", do('return S.Opt("catchupHideGrey", false) == false and S.Opt("catchupShowNever", false) == false'))
+qids = path()
+check("default: no path step for unavailable quests", qids and not (qids & {10, 11, 17, 24, 27}), sorted(qids))
+check("default: the options are off", do('return S.Opt("catchupHideGrey", false) == false and S.Opt("catchupHideUnavailable", false) == false'))
 
-# --- show quests you can never take
-check("Options has 'Catch-up: show quests you can never take'", click("Catch-up: show quests you can never take"))
+# --- the "Hide unavailable quests" line under that group
+do('S.UI_Options(); S.UI_Page("options").ShowTab("sync"); SterlingQuestOptions:Hide(); S.UI_Toggle(true); S.UI_Tab("catchup"); local p = S.UI_Page("catchup"); p.zone = 500; S.UI_Update()')
+rows = shown()
+head = next((i for i, t in enumerate(rows) if "Not available to you" in t), None)
+link = next((i for i, t in enumerate(rows) if "Hide unavailable quests" in t), None)
+check("the tab has a 'Hide unavailable quests' line after the group", head is not None and link is not None and link > head, rows)
+P.chat()
+clicked = do('local p = S.UI_Page("catchup"); for _, r in ipairs(p.planRows) do if r:IsShown() and r.link then r._scripts.OnClick(r, "LeftButton"); return true end end return false')
+check("clicking it turns the option on", clicked and do('return S.Opt("catchupHideUnavailable", false) == true'))
+chat = P.chat()
+check("...and chat says where to turn it back on", any("Options > Sync" in c for c in chat), chat)
 items, total = plan()
 zs = zones()
-check("shown: another class's quest under Not available, 'wrong class'", items.get(10) == ("other", "wrong class"), items.get(10))
-check("shown: the quest behind it too", items.get(11) == ("other", "wrong class"), items.get(11))
-check("shown: 'another quest replaced it'", items.get(24) == ("other", "another quest replaced it"), items.get(24))
-check("shown: the zone with only a warrior quest is back", zs.get(800) == 1, zs)
-items800, _ = plan(800)
-check("shown: a warrior quest above your level says 'wrong class', not 'needs lvl'", items800 and items800.get(23) == ("other", "wrong class"), items800)
+check("hidden: no Not available to you group left", not any(v[0] == "other" for v in items.values()), items)
+check("hidden: other class, profession, replaced and odd quests are gone", not ({10, 11, 17, 24, 27} & set(items)), sorted(items))
+check("hidden: a quest you can take later (level) stays", items.get(28, ("",))[0] == "level", items.get(28))
+check("hidden: the zone with only a warrior quest is gone", 800 not in zs, zs)
 good, bad = counts_match()
-check("shown: every zone's count matches its list", good, bad)
-qids = path()
-check("shown: still no path step for quests you can never take", qids and not (qids & {10, 11, 17, 24}), sorted(qids))
-click("Catch-up: show quests you can never take")
-check("clicked off again: left out again", 10 not in plan()[0] and do('return S.Opt("catchupShowNever", false) == false'))
+check("hidden: every zone's count matches its list", good, bad)
+check("hidden: the tab has no Hide line any more", not any("Hide unavailable quests" in t for t in shown()), shown())
+check("Options shows the option on (read again when shown)", do('''
+S.UI_Options(); S.UI_Page("options").ShowTab("sync")
+for _, f in ipairs(FRAMES) do
+  if f._kind == "CheckButton" and f.text and f.text:GetText() == "Catch-up: hide unavailable quests" then return f:GetChecked() and true or false end
+end
+return false'''))
+check("unticking it in Options brings them back", click("Catch-up: hide unavailable quests") and 10 in plan()[0] and 800 in zones() and do('return S.Opt("catchupHideUnavailable", false) == false'))
 
 # --- hide grey quests
-check("Options has 'Catch-up: hide grey quests'", click("Catch-up: hide grey quests"))
+check("Options has 'Catch-up: hide low-level (grey) quests'", click("Catch-up: hide low-level (grey) quests"))
 items, total = plan()
 zs = zones()
 check("grey hidden: a quest 13 levels under you is left out", 20 not in items, items.get(20))
@@ -139,13 +164,13 @@ check("older clients: GetQuestGreenRange gives the range", 20 not in plan()[0] a
 do('GetQuestGreenRange = function() error("not ready") end; S.snaps["Brannoc Ashvale"].seq = 5')
 check("the game can't say: nothing is treated as grey", 20 in plan()[0] and 700 in zones(), sorted(plan()[0]))
 do('GetQuestGreenRange = nil; UnitQuestTrivialLevelRange = function() return 8 end; S.snaps["Brannoc Ashvale"].seq = 6')
-click("Catch-up: hide grey quests")
+click("Catch-up: hide low-level (grey) quests")
 check("clicked off again: grey quests are back", 20 in plan()[0] and 700 in zones())
 
 # --- the Catch-up tab: a zone that disappears while it's open
 do('S.UI_Toggle(true); S.UI_Tab("catchup"); local p = S.UI_Page("catchup"); p.zone = 700; S.UI_Update()')
-click("Catch-up: hide grey quests")
+click("Catch-up: hide low-level (grey) quests")
 do('S.UI_Tab("catchup"); S.UI_Update()')
-click("Catch-up: hide grey quests")
+click("Catch-up: hide low-level (grey) quests")
 check("no errors", P.errors() == 0, P.errors())
 print("ALL OK" if ok else "SOME FAILED")

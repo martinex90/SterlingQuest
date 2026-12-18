@@ -226,9 +226,6 @@ local function myStamp()
     return n
 end
 
--- Reasons that never go away: Catch-up leaves these quests out unless Options say to show them
-local FOREVER = { ["wrong class"] = true, ["wrong race"] = true, ["another quest replaced it"] = true, ["blocked by a quest you finished"] = true }
-
 -- How many levels under you a quest can be before the game shows it grey, or nil when the client doesn't say
 local function greyRange()
     for _, fnName in ipairs({ "UnitQuestTrivialLevelRange", "GetQuestGreenRange" }) do
@@ -284,8 +281,8 @@ function S.CatchupZones(partner)
 
     S.Refresh()
 
-    local hideGrey, showNever = S.Opt("catchupHideGrey", false), S.Opt("catchupShowNever", false)
-    local options = tostring(S.Opt("catchupLog", false)) .. ":" .. tostring(hideGrey) .. ":" .. tostring(showNever)
+    local hideGrey, hideUnavailable = S.Opt("catchupHideGrey", false), S.Opt("catchupHideUnavailable", false)
+    local options = tostring(S.Opt("catchupLog", false)) .. ":" .. tostring(hideGrey) .. ":" .. tostring(hideUnavailable)
     local myLevel = UnitLevel("player") or 0
     local stamp = (snap.seq or 0) .. ":" .. myStamp() .. ":" .. myLevel .. ":" .. options
     local c = cache[partner]
@@ -300,7 +297,7 @@ function S.CatchupZones(partner)
     -- Lists one of the partner's quests, unless you've done it already or Options leave it out. Never one in your log.
     local function consider(qid)
         if S.IsFlaggedDone(qid) then return end
-        if not S.log[qid] and not showNever and FOREVER[S.QuestOutOfReach(qid, reach) or ""] then return end
+        if hideUnavailable and S.CatchupUnavailable(qid, reach, myLevel) then return end
 
         listed[qid] = true
 
@@ -491,6 +488,25 @@ end
 -- Why you can never take this quest ("wrong class", "needs a profession"...), or nil. Pass the same memo for many quests.
 function S.QuestOutOfReach(qid, memo) return outOfReach(qid, 0, memo or {}) end
 
+-- The first earlier quest this one needs that you haven't done, or nil
+local function firstMissing(qid)
+    local pre = Q(qid, "preQuestSingle"); local grp = Q(qid, "preQuestGroup")
+
+    for _, set in ipairs({ type(pre) == "table" and pre or {}, type(grp) == "table" and grp or {} }) do
+        for _, preQid in ipairs(set) do if preQid > 0 and not S.IsFlaggedDone(preQid) then return preQid end end
+    end
+end
+
+-- Would Catch-up list this quest under "Not available to you"? The same steps S.CatchupPlan takes: not in your log, and
+-- either out of reach, or not above your level, not doable and not waiting on an earlier quest. memo as for S.QuestOutOfReach.
+function S.CatchupUnavailable(qid, memo, myLevel)
+    if S.log[qid] then return false end
+    if outOfReach(qid, 0, memo or {}) then return true end
+    if (Q(qid, "requiredLevel") or 0) > (myLevel or UnitLevel("player") or 0) then return false end
+
+    return not doable(qid) and firstMissing(qid) == nil
+end
+
 -- The catch-up plan for one zone: the partner's quests you haven't done, sorted into groups
 function S.CatchupPlan(partner, zoneKey)
     local zones = S.CatchupZones(partner)
@@ -531,12 +547,7 @@ function S.CatchupPlan(partner, zoneKey)
             if ok then item.state = "ready"
             else
                 local text, st = whyNot(qid)
-                local pre = Q(qid, "preQuestSingle"); local grp = Q(qid, "preQuestGroup")
-                local missing
-
-                for _, set in ipairs({ type(pre) == "table" and pre or {}, type(grp) == "table" and grp or {} }) do
-                    for _, preQid in ipairs(set) do if preQid > 0 and not S.IsFlaggedDone(preQid) and not missing then missing = preQid end end
-                end
+                local missing = firstMissing(qid)
 
                 if missing then
                     item.state = "locked"; item.after = name(missing); item.afterId = missing
