@@ -2656,9 +2656,9 @@ local function BuildCatchup(page)
         row.lvl = row:CreateFontString(nil, "OVERLAY", S.FONT_SMALL); row.lvl:SetPoint("RIGHT", -4, 0); row.lvl:SetWidth(34); row.lvl:SetJustifyH("RIGHT"); row.lvl:SetWordWrap(false)
         row.meta = row:CreateFontString(nil, "OVERLAY", S.FONT_SMALL); row.meta:SetPoint("LEFT", row.text, "RIGHT", 8, 0); row.meta:SetPoint("RIGHT", row.lvl, "LEFT", -8, 0); row.meta:SetJustifyH("RIGHT"); row.meta:SetWordWrap(false); row.meta:SetTextColor(.7, .74, .84)
 
-        -- a small "hide" at the right of the "Not available to you" heading: turns on Options > Sync > hide unavailable quests
-        row.hide = CreateFrame("Button", nil, row); row.hide:SetPoint("RIGHT", row.lvl, "LEFT", -8, 0); row.hide:SetHeight(PH)
-        row.hide.label = row.hide:CreateFontString(nil, "OVERLAY", S.FONT_SMALL); row.hide.label:SetPoint("RIGHT", 0, 0); row.hide.label:SetText("hide"); row.hide.label:SetTextColor(.54, .58, .66)
+        -- a small "(hide)" right after the "Not available to you (N)" heading: turns on Options > Sync > hide unavailable quests
+        row.hide = CreateFrame("Button", nil, row); row.hide:SetPoint("LEFT", row.text, "RIGHT", 4, 0); row.hide:SetHeight(PH)
+        row.hide.label = row.hide:CreateFontString(nil, "OVERLAY", S.FONT_SMALL); row.hide.label:SetPoint("LEFT", 0, 0); row.hide.label:SetText("(hide)"); row.hide.label:SetTextColor(.54, .58, .66)
 
         row.hide:SetWidth((row.hide.label:GetStringWidth() or 22) + 4); row.hide:Hide()
         row.hide:SetScript("OnClick", function()

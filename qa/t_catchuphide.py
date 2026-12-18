@@ -117,7 +117,7 @@ do('S.UI_Options(); S.UI_Page("options").ShowTab("sync"); SterlingQuestOptions:H
 heads = [str(v) for v in do('''local out = {}; local p = S.UI_Page("catchup")
 for _, r in ipairs(p.planRows) do if r:IsShown() and r.hide:IsShown() then out[#out + 1] = (r.text:GetText() or "") .. " | " .. (r.hide.label:GetText() or "") end end
 return out''').values()]
-check("only the Not available to you heading has a 'hide'", len(heads) == 1 and "Not available to you" in heads[0] and heads[0].endswith("| hide"), heads)
+check("only the Not available to you heading has a 'hide'", len(heads) == 1 and "Not available to you" in heads[0] and heads[0].endswith("| (hide)"), heads)
 check("...on the heading's own row, not a row of its own", not any(t.strip(" |") in ("hide", "Hide unavailable quests") for t in shown()), shown())
 P.chat()
 clicked = do('local p = S.UI_Page("catchup"); for _, r in ipairs(p.planRows) do if r:IsShown() and r.hide:IsShown() then r.hide._scripts.OnClick(r.hide, "LeftButton"); return true end end return false')
