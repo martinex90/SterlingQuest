@@ -1,5 +1,5 @@
-# Catch-up's two list options in Options > Sync, both off by default. "Hide unavailable quests" leaves out the whole
-# "Not available to you" group: another class or race, a profession, replaced by another quest and the rest.
+# Catch-up's two list options in Options > Sync, both off by default. "Hide unavailable quests" (also a small "hide" on the
+# "Not available to you" heading) leaves out that whole group: another class or race, a profession, replaced and the rest.
 # "Hide low-level (grey) quests" leaves out quests the game shows grey, from its own trivial range, except where a listed
 # quest that isn't grey needs them first (the start of a long chain). Zone counts always match the list.
 import sim
@@ -112,9 +112,18 @@ qids = path()
 check("default: no path step for unavailable quests", qids and not (qids & {10, 11, 17, 24, 27}), sorted(qids))
 check("default: the options are off", do('return S.Opt("catchupHideGrey", false) == false and S.Opt("catchupHideUnavailable", false) == false'))
 
-# --- hide unavailable quests, ticked in Options > Sync
-do('S.UI_Toggle(true); S.UI_Tab("catchup"); local p = S.UI_Page("catchup"); p.zone = 500; S.UI_Update()')
-check("Options has 'Catch-up: hide unavailable quests'", click("Catch-up: hide unavailable quests") and do('return S.Opt("catchupHideUnavailable", false) == true'))
+# --- the small "hide" on the "Not available to you" heading
+do('S.UI_Options(); S.UI_Page("options").ShowTab("sync"); SterlingQuestOptions:Hide(); S.UI_Toggle(true); S.UI_Tab("catchup"); local p = S.UI_Page("catchup"); p.zone = 500; p.offset = 999; S.UI_Update()')
+heads = [str(v) for v in do('''local out = {}; local p = S.UI_Page("catchup")
+for _, r in ipairs(p.planRows) do if r:IsShown() and r.hide:IsShown() then out[#out + 1] = (r.text:GetText() or "") .. " | " .. (r.hide.label:GetText() or "") end end
+return out''').values()]
+check("only the Not available to you heading has a 'hide'", len(heads) == 1 and "Not available to you" in heads[0] and heads[0].endswith("| hide"), heads)
+check("...on the heading's own row, not a row of its own", not any(t.strip(" |") in ("hide", "Hide unavailable quests") for t in shown()), shown())
+P.chat()
+clicked = do('local p = S.UI_Page("catchup"); for _, r in ipairs(p.planRows) do if r:IsShown() and r.hide:IsShown() then r.hide._scripts.OnClick(r.hide, "LeftButton"); return true end end return false')
+check("clicking it turns the option on", clicked and do('return S.Opt("catchupHideUnavailable", false) == true'))
+chat = P.chat()
+check("...and chat says where to turn it back on", any("Options > Sync" in c for c in chat), chat)
 items, total = plan()
 zs = zones()
 check("hidden: no Not available to you group left", not any(v[0] == "other" for v in items.values()), items)
@@ -123,8 +132,14 @@ check("hidden: a quest you can take later (level) stays", items.get(28, ("",))[0
 check("hidden: the zone with only a warrior quest is gone", 800 not in zs, zs)
 good, bad = counts_match()
 check("hidden: every zone's count matches its list", good, bad)
-check("hidden: the tab shows no Not available to you group", not any("Not available to you" in t for t in shown()), shown())
-check("unticking it brings them back", click("Catch-up: hide unavailable quests") and 10 in plan()[0] and 800 in zones() and do('return S.Opt("catchupHideUnavailable", false) == false'))
+check("hidden: the tab shows no Not available to you heading, so no 'hide'", not any("Not available to you" in t for t in shown()), shown())
+check("Options shows the option on (read again when shown)", do('''
+S.UI_Options(); S.UI_Page("options").ShowTab("sync")
+for _, f in ipairs(FRAMES) do
+  if f._kind == "CheckButton" and f.text and f.text:GetText() == "Catch-up: hide unavailable quests" then return f:GetChecked() and true or false end
+end
+return false'''))
+check("unticking it in Options brings them back", click("Catch-up: hide unavailable quests") and 10 in plan()[0] and 800 in zones() and do('return S.Opt("catchupHideUnavailable", false) == false'))
 
 # --- hide grey quests
 check("Options has 'Catch-up: hide low-level (grey) quests'", click("Catch-up: hide low-level (grey) quests"))

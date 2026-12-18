@@ -856,6 +856,9 @@ local function Check(parent, label, key, default, y, onchange)
     checkbox:SetChecked(S.Opt(key, default))
     checkbox:SetScript("OnClick", function(self) SterlingQuestDB.opts[key] = self:GetChecked() and true or false; if onchange then onchange() end end)
 
+    -- read the value again when shown: something else (like the "hide" on Catch-up's Not available heading) may have changed it
+    checkbox:HookScript("OnShow", function(self) self:SetChecked(S.Opt(key, default)) end)
+
     return checkbox
 end
 
@@ -2584,6 +2587,29 @@ local function BuildCatchup(page)
         row.lvl = row:CreateFontString(nil, "OVERLAY", S.FONT_SMALL); row.lvl:SetPoint("RIGHT", -4, 0); row.lvl:SetWidth(34); row.lvl:SetJustifyH("RIGHT"); row.lvl:SetWordWrap(false)
         row.meta = row:CreateFontString(nil, "OVERLAY", S.FONT_SMALL); row.meta:SetPoint("LEFT", row.text, "RIGHT", 8, 0); row.meta:SetPoint("RIGHT", row.lvl, "LEFT", -8, 0); row.meta:SetJustifyH("RIGHT"); row.meta:SetWordWrap(false); row.meta:SetTextColor(.7, .74, .84)
 
+        -- a small "hide" at the right of the "Not available to you" heading: turns on Options > Sync > hide unavailable quests
+        row.hide = CreateFrame("Button", nil, row); row.hide:SetPoint("RIGHT", row.lvl, "LEFT", -8, 0); row.hide:SetHeight(PH)
+        row.hide.label = row.hide:CreateFontString(nil, "OVERLAY", S.FONT_SMALL); row.hide.label:SetPoint("RIGHT", 0, 0); row.hide.label:SetText("hide"); row.hide.label:SetTextColor(.54, .58, .66)
+
+        row.hide:SetWidth((row.hide.label:GetStringWidth() or 22) + 4); row.hide:Hide()
+        row.hide:SetScript("OnClick", function()
+            SterlingQuestDB.opts.catchupHideUnavailable = true
+
+            msg("Catch-up: unavailable quests are hidden. Options > Sync turns them back on.")
+
+            if SterlingQuestDB.catchup then local catchup = SterlingQuestDB.catchup; S.CatchupStart(catchup.who, catchup.zone, true) end
+
+            S.UI_Update()
+        end)
+
+        row.hide:SetScript("OnEnter", function(self)
+            self.label:SetTextColor(.9, .92, 1)
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT"); GameTooltip:AddLine("Hide unavailable quests", 1, 1, 1)
+            GameTooltip:AddLine("Leaves them out here and in the zone counts. Options > Sync turns them back on.", .56, .6, .7, true)
+            GameTooltip:Show()
+        end)
+
+        row.hide:SetScript("OnLeave", function(self) self.label:SetTextColor(.54, .58, .66); GameTooltip:Hide() end)
         row:SetScript("OnEnter", function(self)
             if not row.it then return end
 
@@ -2788,6 +2814,8 @@ local function UpdateCatchup(page)
 
         r.it = row.it or row.chain
         r.chainRow = row.chain ~= nil
+
+        r.hide:SetShown(row.header ~= nil and row.header.key == "other")
 
         if row.chain then
             local names = {}
