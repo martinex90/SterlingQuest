@@ -226,6 +226,29 @@ local function myStamp()
     return n
 end
 
+-- Reasons that never go away: Catch-up leaves these quests out unless Options say to show them
+local FOREVER = { ["wrong class"] = true, ["wrong race"] = true, ["another quest replaced it"] = true, ["blocked by a quest you finished"] = true }
+
+-- How many levels under you a quest can be before the game shows it grey, or nil when the client doesn't say
+local function greyRange()
+    for _, fnName in ipairs({ "UnitQuestTrivialLevelRange", "GetQuestGreenRange" }) do
+        local fn = _G[fnName]
+
+        if type(fn) == "function" then
+            local ok, range = pcall(fn, "player")
+
+            if ok and type(range) == "number" and range > 0 then return range end
+        end
+    end
+end
+
+-- Is this quest grey for you? No when Questie doesn't know its level (or it scales with yours).
+local function isGrey(qid, myLevel, range)
+    local level = Q(qid, "questLevel")
+
+    return type(level) == "number" and level > 0 and myLevel - level > range
+end
+
 -- Zones: { { key=areaId, name=, map=uiMapId, quests={qid,...}, count= }, ... } sorted by name
 function S.CatchupZones(partner)
     local snap = partner and S.snaps[partner]
@@ -235,16 +258,27 @@ function S.CatchupZones(partner)
 
     S.Refresh()
 
-    local stamp = (snap.seq or 0) .. ":" .. myStamp() .. ":" .. (UnitLevel("player") or 0) .. ":" .. tostring(S.Opt("catchupLog", false))
+    local hideGrey, showNever = S.Opt("catchupHideGrey", false), S.Opt("catchupShowNever", false)
+    local options = tostring(S.Opt("catchupLog", false)) .. ":" .. tostring(hideGrey) .. ":" .. tostring(showNever)
+    local myLevel = UnitLevel("player") or 0
+    local stamp = (snap.seq or 0) .. ":" .. myStamp() .. ":" .. myLevel .. ":" .. options
     local c = cache[partner]
 
     if c and c.stamp == stamp then return c.zones end
 
     local byZone = {}
+    local range = hideGrey and greyRange()
+    local reach = {}
 
-    -- Adds one of the partner's quests to its zone, unless you've done it already
+    -- Adds one of the partner's quests to its zone, unless you've done it already or Options leave it out
     local function consider(qid)
         if S.IsFlaggedDone(qid) then return end
+
+        -- grey quests and quests you can never take, but never one in your log
+        if not S.log[qid] then
+            if range and isGrey(qid, myLevel, range) then return end
+            if not showNever and FOREVER[S.QuestOutOfReach(qid, reach) or ""] then return end
+        end
 
         local zone = zoneOf(qid)
 
@@ -454,14 +488,16 @@ function S.CatchupPlan(partner, zoneKey)
         item.giver = spot(Q(qid, "startedBy")); item.turnin = spot(Q(qid, "finishedBy"))
         item.theirs = snap.completed[qid] and "done" or (snap.log[qid] and "log") or nil
 
+        -- a quest you can never take says so even when it's above your level
+        local never = not S.log[qid] and outOfReach(qid, 0, reach)
+
         if S.log[qid] then item.state = "inlog"; item.why = S.log[qid].complete and "ready to turn in" or "in your log"
+        elseif never then item.state = "other"; item.why = never
         elseif item.level > myLevel then item.state = "level"; item.why = "needs lvl " .. item.level
         else
             local ok = doable(qid)
-            local never = not ok and outOfReach(qid, 0, reach)
 
             if ok then item.state = "ready"
-            elseif never then item.state = "other"; item.why = never
             else
                 local text, st = whyNot(qid)
                 local pre = Q(qid, "preQuestSingle"); local grp = Q(qid, "preQuestGroup")
