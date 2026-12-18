@@ -1,6 +1,7 @@
 # Catch-up's two list options. Default: quests you can never take (another class or race, replaced by another quest)
 # are left out, and "show quests you can never take" lists them under "Not available to you". "Hide grey quests" leaves
-# out quests the game shows grey, from its own trivial range. Zone counts always match the list.
+# out quests the game shows grey, from its own trivial range, except where a listed quest that isn't grey needs them first
+# (the start of a long chain). Zone counts always match the list.
 import sim
 ok = True
 def check(name, cond, extra=""):
@@ -24,17 +25,27 @@ Q[23] = { name = "Warrior Banner", zoneOrSort = 800, requiredLevel = 45, questLe
 Q[24] = { name = "Replaced Errand", zoneOrSort = 500, requiredLevel = 30, questLevel = 33, startedBy = { { 11 } }, finishedBy = { { 11 } } }
 Q[25] = { name = "Edge of Grey", zoneOrSort = 500, requiredLevel = 28, questLevel = 30, startedBy = { { 11 } }, finishedBy = { { 11 } } }
 Q[26] = { name = "Scaling Task", zoneOrSort = 500, requiredLevel = 10, questLevel = -1, startedBy = { { 11 } }, finishedBy = { { 11 } } }
+-- chains: grey at the start but worth doing at the end; grey all the way; and one that starts in another zone (like The Missing Diplomat)
+Q[30] = { name = "Grey Start", zoneOrSort = 500, requiredLevel = 20, questLevel = 25, startedBy = { { 10 } }, finishedBy = { { 10 } } }
+Q[31] = { name = "Grey Middle", zoneOrSort = 500, requiredLevel = 22, questLevel = 27, preQuestSingle = { 30 }, startedBy = { { 10 } }, finishedBy = { { 10 } } }
+Q[32] = { name = "Worth Doing", zoneOrSort = 500, requiredLevel = 34, questLevel = 36, preQuestSingle = { 31 }, startedBy = { { 11 } }, finishedBy = { { 11 } } }
+Q[33] = { name = "Diplomat Start", zoneOrSort = 900, requiredLevel = 18, questLevel = 22, startedBy = { { 12 } }, finishedBy = { { 12 } } }
+Q[34] = { name = "Diplomat Finish", zoneOrSort = 500, requiredLevel = 35, questLevel = 37, preQuestGroup = { 33 }, startedBy = { { 11 } }, finishedBy = { { 11 } } }
+Q[36] = { name = "Grey Errand", zoneOrSort = 500, requiredLevel = 20, questLevel = 24, startedBy = { { 10 } }, finishedBy = { { 10 } } }
+Q[37] = { name = "Grey Errand Again", zoneOrSort = 500, requiredLevel = 21, questLevel = 26, preQuestSingle = { 36 }, startedBy = { { 10 } }, finishedBy = { { 10 } } }
 local DB = QuestieLoader:ImportModule("QuestieDB")
 local base, baseVerbose = DB.IsDoable, DB.IsDoableVerbose
 local REASON = { [10] = "Unavailable: Class requirement", [11] = "Unavailable: Incomplete pre-quest", [17] = "Unavailable: Profession missing",
-  [23] = "Unavailable: Class requirement", [24] = "Unavailable: Exclusive quest completed" }
+  [23] = "Unavailable: Class requirement", [24] = "Unavailable: Exclusive quest completed", [31] = "Unavailable: Incomplete pre-quest",
+  [32] = "Unavailable: Incomplete pre-quest", [34] = "Unavailable: Incomplete pre-quest group", [37] = "Unavailable: Incomplete pre-quest" }
 DB.IsDoable = function(id) if REASON[id] then return false end return base(id) end
 DB.IsDoableVerbose = function(id, ...) if REASON[id] then return REASON[id], true, 1 end return baseVerbose(id, ...) end
 UnitQuestTrivialLevelRange = function(unit) return unit == "player" and 8 or nil end
 S.ReadCompleted = function() return { [6] = true } end
 SterlingQuestDB.partners = { { name = "Brannoc Ashvale", on = true, k1 = "aa", k2 = "bb", class = "WARRIOR" } }
 S.snaps["Brannoc Ashvale"] = { log = {}, completed = { [1] = true, [10] = true, [11] = true, [17] = true, [20] = true, [21] = true, [22] = true, [23] = true,
-  [24] = true, [25] = true, [26] = true }, rank = {}, seq = 3, at = time() - 100, level = 39, source = "live", name = "Brannoc Ashvale" }
+  [24] = true, [25] = true, [26] = true, [30] = true, [31] = true, [32] = true, [33] = true, [34] = true, [36] = true, [37] = true }, rank = {}, seq = 3,
+  at = time() - 100, level = 39, source = "live", name = "Brannoc Ashvale" }
 ''')
 
 # Zone counts: { zone = count }
@@ -115,6 +126,12 @@ check("grey hidden: a zone with only grey quests is gone", 700 not in zs, zs)
 good, bad = counts_match()
 check("grey hidden: every zone's count matches its list", good, bad)
 check("grey hidden: no grey quest in the path", 20 not in path(), sorted(path()))
+check("grey chain to a quest worth doing: its grey start and middle stay", {30, 31, 32} <= set(items), sorted(items))
+qids = path()
+check("...and the path starts the chain from the beginning", {30, 31, 32} <= qids, sorted(qids))
+check("a chain that is grey all the way is left out", not ({36, 37} & set(items)), sorted(items))
+check("a chain's grey start in another zone keeps that zone listed", zs.get(900) == 1 and 33 in plan(900)[0], (zs, plan(900)[0]))
+check("...and its end is listed here", items.get(34, ("",))[0] == "locked", items.get(34))
 do('MYLEVEL = 39')
 check("a level up re-checks grey (9 under you now)", 25 not in plan()[0], plan()[0].get(25))
 do('MYLEVEL = 38; UnitQuestTrivialLevelRange = nil; GetQuestGreenRange = function() return 8 end; S.snaps["Brannoc Ashvale"].seq = 4')
