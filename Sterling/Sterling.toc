@@ -4,8 +4,8 @@
 ## Author: Sterling
 ## X-Website: https://github.com/SterlingAddons/SterlingQuest
 ## X-Curse-Project-ID: 1813916
-## Version: 0.3.22.04
-## X-Build: 322004
+## Version: 0.3.22.05
+## X-Build: 322005
 ## X-Credits: Works with Questie (the Questie team) and TomTom (Cladhaire). Bundles ChatThrottleLib (Mikk), LibDeflate (Haoqian He) and LibStub.
 ## IconTexture: Interface\AddOns\Sterling\Media\icon
 ## SavedVariables: SterlingQuestAccountDB
