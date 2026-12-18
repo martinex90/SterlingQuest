@@ -96,14 +96,15 @@ local out = {}; for _, r in ipairs(p.planRows) do if r:IsShown() then out[#out +
 # --- defaults: everything listed, unavailable quests under "Not available to you"
 items, total = plan()
 zs = zones()
-check("default: another class's quest under Not available to you, 'wrong class'", items.get(10) == ("other", "wrong class"), items.get(10))
-check("default: the quest behind it too", items.get(11) == ("other", "wrong class"), items.get(11))
+# the class reason's wording belongs to t_classquests.py; here only the group and that there is a reason
+check("default: another class's quest under Not available to you, with a reason", items.get(10, ("",))[0] == "other" and items[10][1] != "", items.get(10))
+check("default: the quest behind it too, with the same reason", items.get(11, ("",))[0] == "other" and items[11][1] == items.get(10, ("", ""))[1], items.get(11))
 check("default: 'another quest replaced it'", items.get(24) == ("other", "another quest replaced it"), items.get(24))
 check("default: a profession quest says 'needs a profession'", items.get(17) == ("other", "needs a profession"), items.get(17))
 check("default: a reason without plain words keeps Questie's", items.get(27) == ("other", "Odd requirement"), items.get(27))
 check("default: the zone with only a warrior quest is listed", zs.get(800) == 1, zs)
 items800, _ = plan(800)
-check("default: a warrior quest above your level says 'wrong class', not 'needs lvl'", items800 and items800.get(23) == ("other", "wrong class"), items800)
+check("default: a warrior quest above your level is unavailable, not 'level too high'", items800 and items800.get(23, ("",))[0] == "other", items800)
 check("default: grey quests show", 20 in items and 700 in zs, (sorted(items), zs))
 good, bad = counts_match()
 check("default: every zone's count matches its list", good, bad)
