@@ -535,6 +535,13 @@ local function BuildPath(page)
     card.way = card:CreateFontString(nil, "OVERLAY", S.FONT_SMALL); card.way:SetPoint("RIGHT", card, "RIGHT", -10, 0); card.way:SetPoint("TOP", card.pill, "TOP", 0, -1); card.way:SetTextColor(.72, .8, .96)
     card.q = card:CreateFontString(nil, "OVERLAY", "GameFontNormal"); card.q:SetPoint("LEFT", card.pill, "RIGHT", 8, 0); card.q:SetPoint("RIGHT", card.way, "LEFT", -8, 0); card.q:SetTextColor(S.TR, S.TG, S.TB); card.q:SetJustifyH("LEFT"); card.q:SetWordWrap(false)
     card.npc = card:CreateFontString(nil, "OVERLAY", S.FONT_SMALL); card.npc:SetPoint("TOPLEFT", card.pill, "BOTTOMLEFT", 0, -7); card.npc:SetPoint("RIGHT", card.done, "LEFT", -8, 0); card.npc:SetJustifyH("LEFT"); card.npc:SetTextColor(.72, .76, .85); card.npc:SetWordWrap(false)
+
+    -- the quest's name on the card opens its details
+    card.qBtn = CreateFrame("Button", nil, card); card.qBtn:SetAllPoints(card.q)
+    card.qBtn.hl = card.qBtn:CreateTexture(nil, "HIGHLIGHT"); card.qBtn.hl:SetAllPoints(); card.qBtn.hl:SetColorTexture(S.AR, S.AG, S.AB, .12)
+
+    card.qBtn:SetScript("OnClick", function() local step = S.steps[S.CurrentIndex()]; if step and step.qid then S.UI_QuestDetails(step.qid) end end)
+
     page.card = card
 
     page.prog = page:CreateTexture(nil, "ARTWORK"); page.prog:SetPoint("TOPLEFT", card, "BOTTOMLEFT", 0, -6); page.prog:SetHeight(2); page.prog:SetColorTexture(S.AR, S.AG, S.AB, 1); page.prog:SetWidth(1)
@@ -590,6 +597,8 @@ local function BuildPath(page)
                 if self.done then GameTooltip:AddLine("Click: go back to this step (un-checks it and everything after).  Right-click: arrow here.", .5, .8, 1, true)
                 elseif self.isCurrent then GameTooltip:AddLine("This is the current step.", .5, .8, 1, true)
                 else GameTooltip:AddLine("Click: jump here (skips the steps before it).  Right-click: point the arrow here for a moment.", .5, .8, 1, true) end
+                if self.step.qid then GameTooltip:AddLine("Shift-click: quest details.", .5, .8, 1, true) end
+
                 GameTooltip:Show()
             end
         end)
@@ -597,6 +606,7 @@ local function BuildPath(page)
         frame:SetScript("OnLeave", function(self) self.hl:Hide(); GameTooltip:Hide() end)
         frame:SetScript("OnMouseUp", function(self, btn)
             if not self.step then return end
+            if IsShiftKeyDown and IsShiftKeyDown() and self.step.qid then S.UI_QuestDetails(self.step.qid) return end
             if btn == "RightButton" then if self.step.x then S.SetWaypoint(self.step) end return end
 
             local target
@@ -2613,6 +2623,9 @@ local function BuildCatchup(page)
         end)
 
         row.hide:SetScript("OnLeave", function(self) self.label:SetTextColor(.54, .58, .66); GameTooltip:Hide() end)
+
+        -- a click opens the quest's details beside the main window
+        row:SetScript("OnClick", function() if row.it and not row.chainRow then S.UI_QuestDetails(row.it.qid, row.it) end end)
         row:SetScript("OnEnter", function(self)
             if not row.it then return end
 
@@ -2632,15 +2645,18 @@ local function BuildCatchup(page)
             GameTooltip:AddLine(item.name, 1, 1, 1)
             GameTooltip:AddLine("Quest " .. item.qid .. (item.qlevel and item.qlevel > 0 and ("  ·  level " .. item.qlevel) or "") .. (item.level and item.level > 0 and ("  ·  needs " .. item.level) or ""), .56, .6, .7)
 
-            if item.giver then GameTooltip:AddDoubleLine("Starts at", item.giver.name .. (item.giver.x and (("  (%.0f, %.0f)"):format(item.giver.x, item.giver.y)) or ""), .56, .6, .7, .9, .92, 1) end
-            if item.turnin then GameTooltip:AddDoubleLine("Ends at", item.turnin.name .. (item.turnin.x and (("  (%.0f, %.0f)"):format(item.turnin.x, item.turnin.y)) or ""), .56, .6, .7, .9, .92, 1) end
+            -- where it starts and ends: the NPC, zone, town or cave and coordinates, or the item that starts it
+            local pickup = not item.giver and S.QuestLocations and S.QuestLocations(item.qid).pickup
+
+            if item.giver then GameTooltip:AddDoubleLine("Starts at", S.SpotText(item.giver), .56, .6, .7, .9, .92, 1)
+            elseif pickup and pickup.kind == "item" then GameTooltip:AddDoubleLine("Starts from an item", pickup.name, .56, .6, .7, .9, .92, 1) end
+
+            if item.turnin then GameTooltip:AddDoubleLine("Ends at", S.SpotText(item.turnin), .56, .6, .7, .9, .92, 1) end
             if item.why then GameTooltip:AddLine(item.why, .95, .77, .42, true) end
             if item.state == "locked" and item.afterId then
-                local pre = S.CatchupPlan and nil
-                local giverName
+                local sp = S.PrereqSpot and S.PrereqSpot(item.afterId)
 
-                if S.PrereqSpot then local sp = S.PrereqSpot(item.afterId); if sp then giverName = sp.name .. (sp.x and ((" (%.0f, %.0f)"):format(sp.x, sp.y)) or "") end end
-                if giverName then GameTooltip:AddDoubleLine("Prerequisite starts at", giverName .. (item.afterZone and (", " .. item.afterZone) or ""), .56, .6, .7, .9, .92, 1) end
+                if sp then GameTooltip:AddDoubleLine("Prerequisite starts at", S.SpotText(sp), .56, .6, .7, .9, .92, 1) end
             end
 
             GameTooltip:AddLine(S.PartnerLabel(S.catchupWho or "") .. ": " .. (item.theirs == "done" and "turned in" or "in their log"), .7, .74, .84)
@@ -2872,6 +2888,162 @@ local function UpdateCatchup(page)
     page.start:SetEnabled(plan.total > 0); page.start:SetText(active and "Restart" or "Start path")
     page.map:SetEnabled(plan.zone.map ~= nil)
     page.stop:SetShown(S.catchupLabel ~= nil)
+end
+
+---------------------------------------------------------------------------
+-- Quest details: levels, reason, chain and partner, then where the quest starts and ends, each with a small map
+-- (click it for Sterling's full map). The place line puts the arrow there.
+---------------------------------------------------------------------------
+local details
+local DETAILS_W, MAP_W, MAP_H = 290, 266, 177
+
+-- A quest's places for the full map: pick-up and hand-in with every spawn and path
+local function detailPlaces(qid, quest, locs)
+    local out = {}
+
+    for _, kind in ipairs({ "pickup", "turnin" }) do
+        local loc = locs[kind]
+
+        if loc and loc.map and loc.spawns and #loc.spawns > 0 then
+            out[#out + 1] = { kind = kind, qid = qid, quest = quest, npc = loc.name, map = loc.map, spawns = loc.spawns, paths = loc.paths }
+        end
+    end
+
+    return out
+end
+
+-- Builds the details window: the quest's name, its info lines, and two place blocks (place line and small map)
+local function buildDetails()
+    details = Window("SterlingQuestDetails", DETAILS_W, 480, "Quest details")
+    details.name = details:CreateFontString(nil, "OVERLAY", "GameFontNormal"); details.name:SetPoint("TOPLEFT", 12, -38); details.name:SetWidth(DETAILS_W - 24); details.name:SetJustifyH("LEFT")
+    details.info = details:CreateFontString(nil, "OVERLAY", S.FONT_SMALL); details.info:SetPoint("TOPLEFT", details.name, "BOTTOMLEFT", 0, -6); details.info:SetWidth(DETAILS_W - 24)
+
+    details.info:SetJustifyH("LEFT"); details.info:SetTextColor(.7, .74, .84)
+
+    details.blocks = {}
+
+    for i = 1, 2 do
+        local block = CreateFrame("Frame", nil, details); block:SetWidth(DETAILS_W - 24)
+
+        block.head = CreateFrame("Button", nil, block); block.head:SetPoint("TOPLEFT", 0, 0); block.head:SetPoint("RIGHT", 0, 0); block.head:SetHeight(18)
+        block.hl = block.head:CreateTexture(nil, "HIGHLIGHT"); block.hl:SetAllPoints(); block.hl:SetColorTexture(S.AR, S.AG, S.AB, .14)
+        block.text = block.head:CreateFontString(nil, "OVERLAY", S.FONT_SMALL); block.text:SetPoint("TOPLEFT", 2, -2); block.text:SetWidth(DETAILS_W - 28)
+
+        block.text:SetJustifyH("LEFT"); block.text:SetTextColor(.84, .86, .92)
+
+        block.map = S.ZoneMap(block, MAP_W, MAP_H)
+
+        -- the place line puts the arrow on it: TomTom, else the game's own waypoint
+        block.head:SetScript("OnClick", function()
+            local loc = block.loc
+
+            if not (loc and loc.map and loc.x) then return end
+
+            S.SetWaypoint({ kind = block.kind, qid = details.qid, quest = details.quest, npc = loc.name, map = loc.map, x = loc.x, y = loc.y })
+            msg("Arrow set: " .. block.label .. ", " .. loc.name .. ".")
+        end)
+
+        details.blocks[i] = block
+    end
+
+    details:Hide()
+end
+
+-- Shows a quest in the details window, or closes it when it already shows that quest. item: its Catch-up row, if any.
+function S.UI_QuestDetails(qid, item)
+    if not qid then return end
+    if not details then buildDetails() end
+    if details:IsShown() and details.qid == qid then details:Hide() return end
+
+    local quest = (item and item.name) or S.QuestName(qid) or ("Quest " .. qid)
+    local facts = S.QuestFacts and S.QuestFacts(qid) or { level = 0, qlevel = 0 }
+    local locs = S.QuestLocations and S.QuestLocations(qid) or {}
+    local qlevel = (item and item.qlevel) or facts.qlevel or 0
+    local need = (item and item.level) or facts.level or 0
+    local color = S.QuestLevelColor and S.QuestLevelColor(qlevel)
+    local levelText = qlevel > 0 and ("  ·  level " .. (color or "") .. qlevel .. (color and "|r" or "")) or ""
+    local lines = { "Quest " .. qid .. levelText .. (need > 0 and ("  ·  needs " .. need) or "") }
+
+    if item and item.state ~= "ready" and item.why and item.why ~= "" then lines[#lines + 1] = (GROUP_COLOR[item.state] or "") .. item.why .. "|r" end
+    if facts.before then lines[#lines + 1] = "Needs first: " .. facts.before end
+
+    local chain = {}
+
+    for _, follow in ipairs(item and item.chain or {}) do chain[#chain + 1] = follow.name end
+
+    if #chain > 0 then lines[#lines + 1] = "Leads to: " .. table.concat(chain, " > ")
+    elseif facts.after then lines[#lines + 1] = "Leads to: " .. facts.after end
+
+    -- your catch-up partner's progress on it
+    local who = (item and S.catchupWho) or (SterlingQuestDB.catchup and SterlingQuestDB.catchup.who)
+    local snap = who and S.snaps[who]
+
+    if snap then
+        local theirs = (snap.completed and snap.completed[qid] and "turned in") or (snap.log and snap.log[qid] and "in their log") or "not started"
+
+        lines[#lines + 1] = S.PartnerLabel(who) .. ": " .. theirs
+    end
+
+    details.name:SetText(quest); details.info:SetText(table.concat(lines, "\n"))
+
+    details.qid, details.quest = qid, quest
+
+    -- one block when the same NPC starts and ends it, else pick up and hand in
+    local pickup, turnin = locs.pickup, locs.turnin
+    local same = pickup and turnin and pickup.kind ~= "item" and pickup.kind == turnin.kind and pickup.id == turnin.id
+    local specs = { { "Pick up", pickup, "pickup", "pickup" }, { "Hand in", turnin, "turnin", "turnin" } }
+
+    if same then specs = { { "Pick up and hand in", pickup, "both", "pickup" } } end
+
+    local places = detailPlaces(qid, quest, locs)
+    local y = -38 - (details.name:GetStringHeight() or 14) - 6 - (details.info:GetStringHeight() or 14) - 12
+
+    for i, block in ipairs(details.blocks) do
+        local spec = specs[i]
+
+        block:SetShown(spec ~= nil)
+
+        if spec then
+            local label, loc, pinKind = spec[1], spec[2], spec[3]
+            local where = "Questie doesn't know where."
+
+            if loc then where = (loc.kind == "item" and ("starts from an item: " .. loc.name)) or S.SpotText(loc) or loc.name end
+
+            local hasMap = loc and loc.map and loc.x and true or false
+
+            block.label, block.loc, block.kind = label, loc, spec[4]
+
+            block.text:SetText("|cffd6dbe8" .. label .. ":|r " .. where)
+
+            local textH = (block.text:GetStringHeight() or 14) + 6
+
+            block.head:SetHeight(textH)
+            block.map:SetShown(hasMap)
+
+            if hasMap then
+                local pins = {}
+
+                for _, sp in ipairs(loc.spawns or {}) do
+                    pins[#pins + 1] = { x = sp.x, y = sp.y, kind = pinKind, title = loc.name .. (" (%.0f, %.0f)"):format(sp.x, sp.y) }
+                end
+
+                block.map:ClearAllPoints(); block.map:SetPoint("TOPLEFT", block.head, "BOTTOMLEFT", 0, -4)
+                block.map:SetPlace(loc.map, loc.x, loc.y, pins, loc.paths)
+
+                block.map.onClick = function(map) if S.ViewerShowPlaces then S.ViewerShowPlaces(quest, places, map) end end
+            end
+
+            local h = textH + (hasMap and (MAP_H + 6) or 0)
+
+            block:SetHeight(h)
+            block:ClearAllPoints(); block:SetPoint("TOPLEFT", details, "TOPLEFT", 12, y)
+
+            y = y - h - 8
+        end
+    end
+
+    details:SetHeight(-y + 6)
+    details:Show()
 end
 
 ---------------------------------------------------------------------------
