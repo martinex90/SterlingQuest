@@ -131,36 +131,131 @@ S.CatchupAreaName = areaName
 
 local function name(qid) return S.QuestName(qid) end
 
--- Where a quest starts / ends: npc or object name plus one spawn (areaId, x, y)
+-- Where an NPC ("npc") or object ("object") is: its name, its first spawn (areaId, x, y, map), every spawn in that zone,
+-- and for an NPC that walks about, Questie's paths there. nil when Questie doesn't know it.
+local function place(kind, id)
+    local fetch = kind == "npc" and NPC or OBJ
+    local nm = fetch(id, "name")
+
+    if not nm then return nil end
+
+    local loc = { kind = kind, id = id, name = nm, spawns = {}, paths = {} }
+    local spawns = fetch(id, "spawns")
+
+    if type(spawns) == "table" then
+        for a, list in pairs(spawns) do
+            if type(list) == "table" and list[1] and list[1][1] and list[1][1] > 0 then loc.area, loc.x, loc.y = a, list[1][1], list[1][2]; break end
+        end
+    end
+
+    loc.map = uiMapFor(loc.area)
+
+    if not loc.area then return loc end
+
+    for _, point in ipairs(spawns[loc.area]) do if point[1] and point[1] > 0 then loc.spawns[#loc.spawns + 1] = { x = point[1], y = point[2] } end end
+
+    local ways = kind == "npc" and NPC(id, "waypoints")
+    local list = type(ways) == "table" and ways[loc.area]
+
+    for _, path in ipairs(type(list) == "table" and list or {}) do
+        local points = {}
+
+        for _, point in ipairs(type(path) == "table" and path or {}) do
+            if type(point) == "table" and point[1] and point[1] > 0 then points[#points + 1] = { x = point[1], y = point[2] } end
+        end
+
+        if #points > 1 then loc.paths[#loc.paths + 1] = points end
+    end
+
+    return loc
+end
+
+-- Where a quest starts / ends: the NPC, else the object (see place)
 local function spot(by)
     if type(by) ~= "table" then return nil end
 
     local npcs, objs = by[1], by[2]
-    local id = type(npcs) == "table" and npcs[1]
-    local nm, spawns = nil, nil
+    local npcId = type(npcs) == "table" and npcs[1]
+    local objId = type(objs) == "table" and objs[1]
 
-    if id then nm, spawns = NPC(id, "name"), NPC(id, "spawns") end
-    if not nm then
-        id = type(objs) == "table" and objs[1]
+    return (npcId and place("npc", npcId)) or (objId and place("object", objId)) or nil
+end
 
-        if id then nm, spawns = OBJ(id, "name"), OBJ(id, "spawns") end
+-- An item's name: Questie's, else the game's, else nil
+local function itemName(id)
+    local db = qdb()
+
+    if db and db.QueryItemSingle then
+        local ok, nm = pcall(db.QueryItemSingle, id, "name")
+
+        if ok and type(nm) == "string" and nm ~= "" then return nm end
     end
 
-    if not nm then return nil end
+    if C_Item and C_Item.GetItemNameByID then
+        local ok, nm = pcall(C_Item.GetItemNameByID, id)
 
-    local area, x, y
-
-    if type(spawns) == "table" then
-        for a, list in pairs(spawns) do
-            if type(list) == "table" and list[1] and list[1][1] and list[1][1] > 0 then area, x, y = a, list[1][1], list[1][2]; break end
-        end
+        if ok and type(nm) == "string" and nm ~= "" then return nm end
     end
-
-    return { name = nm, area = area, x = x, y = y, map = uiMapFor(area) }
 end
 
 function S.PrereqSpot(qid) return spot(Q(qid, "startedBy")) end
 function S.QuestieNPC(id, key) return NPC(id, key) end
+
+-- Where a quest starts and ends: { pickup = place, turnin = place }. A quest an item starts has pickup = { kind = "item", name = }.
+function S.QuestLocations(qid)
+    local by = Q(qid, "startedBy")
+    local out = { pickup = spot(by), turnin = spot(Q(qid, "finishedBy")) }
+    local items = type(by) == "table" and by[3]
+
+    if not out.pickup and type(items) == "table" and items[1] then out.pickup = { kind = "item", id = items[1], name = itemName(items[1]) or "an item" } end
+
+    return out
+end
+
+-- A quest's levels and chain for the details window: { level = needed, qlevel = its own, before = "A or B" (earlier quests you
+-- still need: any one of preQuestSingle, all of preQuestGroup), after = the next quest's name }
+function S.QuestFacts(qid)
+    local facts = { level = Q(qid, "requiredLevel") or 0, qlevel = Q(qid, "questLevel") or 0 }
+    local pre, grp = Q(qid, "preQuestSingle"), Q(qid, "preQuestGroup")
+    local names, doneOne = {}, false
+
+    for _, preQid in ipairs(type(pre) == "table" and pre or {}) do
+        if preQid > 0 then if S.IsFlaggedDone(preQid) then doneOne = true else names[#names + 1] = name(preQid) end end
+    end
+
+    if #names > 0 and not doneOne then facts.before = table.concat(names, " or ") end
+
+    names = {}
+
+    for _, preQid in ipairs(type(grp) == "table" and grp or {}) do if preQid > 0 and not S.IsFlaggedDone(preQid) then names[#names + 1] = name(preQid) end end
+
+    if #names > 0 then facts.before = (facts.before and (facts.before .. ", ") or "") .. table.concat(names, ", ") end
+
+    local nextId = Q(qid, "nextQuestInChain")
+
+    if type(nextId) == "number" and nextId > 0 then facts.after = name(nextId) end
+
+    return facts
+end
+
+-- A place as text: "Warden Tal, Riverglades, Westwind Camp (40, 60)". The town or cave comes from the game, where it has a
+-- map of its own at that spot.
+function S.SpotText(sp)
+    if not sp then return nil end
+
+    local parts = { sp.name }
+    local zone = (sp.map and mapName(sp.map)) or (sp.area and areaName(sp.area))
+
+    if zone then parts[#parts + 1] = zone end
+    if sp.map and sp.x and C_Map and C_Map.GetMapInfoAtPosition then
+        local ok, info = pcall(C_Map.GetMapInfoAtPosition, sp.map, sp.x / 100, sp.y / 100)
+        local sub = ok and type(info) == "table" and info.mapID ~= sp.map and info.name
+
+        if type(sub) == "string" and sub ~= "" and sub ~= zone then parts[#parts + 1] = sub end
+    end
+
+    return table.concat(parts, ", ") .. (sp.x and (" (%.0f, %.0f)"):format(sp.x, sp.y) or "")
+end
 
 -- Zone key for a quest: the parent area id from zoneOrSort, else the quest giver's zone. nil = unknown.
 local function zoneOf(qid)

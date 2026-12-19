@@ -53,6 +53,10 @@ for tab in ["catchup", "path", "sessions", "sync"]:
 # catch-up with a path started, then the Path tab in both views
 do('S.UI_Tab("catchup"); S.UI_Update(); S.CatchupStart("Brannoc Ashvale", 500); S.UI_Update()')
 audit("SterlingQuestFrame", "main/catchup+path")
+# the quest details window, with a short and a very long quest name
+do('S.UI_QuestDetails(1)'); audit("SterlingQuestDetails", "quest details")
+do('S.UI_QuestDetails(8)'); audit("SterlingQuestDetails", "quest details (long name)")
+do('SterlingQuestDetails:Hide()')
 do('S.UI_Tab("path"); S.UI_Update()'); audit("SterlingQuestFrame", "main/path steps")
 do('S.RecordStart("test"); S.UI_Update()'); audit("SterlingQuestFrame", "main/path recording")
 do('SterlingQuestDB.opts.expanded = false; S.UI_Update()'); audit("SterlingQuestFrame", "main/path small")

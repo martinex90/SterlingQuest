@@ -92,8 +92,9 @@ end
 
 local revealHit, revealMiss
 
--- Draws a map's art: base tiles, then explored and revealed areas
-local function drawArt(map)
+-- Paints a map's art into a frame at W x H: base tiles, then explored and revealed areas. tiles and fogs are that
+-- frame's own texture pools. Returns the art info, or nil when the client has no art for the map.
+local function paintArt(frame, tiles, fogs, map, W, H)
     revealHit, revealMiss = 0, 0
 
     for _, tile in ipairs(tiles) do tile:Hide() end
@@ -101,25 +102,9 @@ local function drawArt(map)
 
     local info = artInfo(map)
 
-    baseH = info and math.floor(CANVAS_W * info.h / info.w + .5) or math.floor(CANVAS_W * 2 / 3)
+    if not info then return nil end
 
-    view:SetSize(CANVAS_W, baseH)
-
-    local W, H = CANVAS_W * zoom, baseH * zoom
-
-    -- clamp the pan so the map always fills the viewport, then place the canvas
-    ox = math.max(CANVAS_W - W, math.min(0, ox)); dy = math.max(baseH - H, math.min(0, dy))
-
-    canvas:SetSize(W, H)
-    canvas:ClearAllPoints(); canvas:SetPoint("TOPLEFT", view, "TOPLEFT", ox, -dy)
-    art.fallback:SetShown(not info)
-
-    if not info then
-        art.fallbackText:SetText(S.MapName(map) .. "\n|cff8891a5(no map art available on this client)|r")
-
-        return W, H
-    end
-
+    local art = frame
     local cols = math.ceil(info.w / info.tw)
     local sx, sy = W / info.w, H / info.h
     local n = 0
@@ -213,7 +198,208 @@ local function drawArt(map)
         end
     end
 
+    return info
+end
+
+-- Draws the map window's art: sizes the view and canvas for the zoom and pan, then paints
+local function drawArt(map)
+    local info = artInfo(map)
+
+    baseH = info and math.floor(CANVAS_W * info.h / info.w + .5) or math.floor(CANVAS_W * 2 / 3)
+
+    view:SetSize(CANVAS_W, baseH)
+
+    local W, H = CANVAS_W * zoom, baseH * zoom
+
+    -- clamp the pan so the map always fills the viewport, then place the canvas
+    ox = math.max(CANVAS_W - W, math.min(0, ox)); dy = math.max(baseH - H, math.min(0, dy))
+
+    canvas:SetSize(W, H)
+    canvas:ClearAllPoints(); canvas:SetPoint("TOPLEFT", view, "TOPLEFT", ox, -dy)
+    art.fallback:SetShown(not info)
+    paintArt(art, tiles, fogs, map, W, H)
+
+    if not info then art.fallbackText:SetText(S.MapName(map) .. "\n|cff8891a5(no map art available on this client)|r") end
+
     return W, H
+end
+
+---------------------------------------------------------------------------
+-- A small zone map for other windows (quest details): the zone's art with pins and paths. It opens zoomed in to a
+-- quarter of the zone (half its width and height) around a spot; the wheel zooms, a drag pans, a plain click calls
+-- frame.onClick(map). frame:SetPlace(map, x, y, pins, paths) shows a zone; pins = { { x =, y =, kind =, title = } },
+-- kind "pickup", "turnin" or "both"; paths = { { { x =, y = }, ... } }. Coordinates are 0-100.
+---------------------------------------------------------------------------
+local MINI_COLOR = { pickup = { 1, .82, .2 }, turnin = { .49, .89, .64 }, both = { .95, .77, .42 } }
+local MINI_MARK = { pickup = "!", turnin = "?", both = "!" }
+local MINI_ZOOM = 2
+
+-- Makes a small zone map, w x h, on parent
+function S.ZoneMap(parent, w, h)
+    local frame = CreateFrame("Frame", nil, parent, BD)
+    local st = { tiles = {}, fogs = {}, lines = {}, pins = {}, zoom = MINI_ZOOM, ox = 0, dy = 0, pinList = {}, paths = {} }
+
+    frame:SetSize(w, h); frame:SetBackdrop(BG); frame:SetBackdropColor(.06, .07, .1, 1); frame:SetBackdropBorderColor(.25, .28, .4, 1)
+
+    local vw, vh = w - 2, h - 2
+    local view = CreateFrame("Frame", nil, frame); view:SetPoint("TOPLEFT", 1, -1); view:SetSize(vw, vh)
+
+    if view.SetClipsChildren then view:SetClipsChildren(true) end
+
+    local canvas = CreateFrame("Frame", nil, view); canvas:SetPoint("TOPLEFT", 0, 0); canvas:SetSize(vw, vh)
+
+    canvas.fallback = canvas:CreateTexture(nil, "BACKGROUND", nil, 2); canvas.fallback:SetAllPoints(); canvas.fallback:SetColorTexture(.14, .16, .22, 1)
+    frame.note = view:CreateFontString(nil, "OVERLAY", S.FONT_SMALL); frame.note:SetPoint("BOTTOM", 0, 6); frame.note:SetWidth(vw - 12); frame.note:SetTextColor(.6, .65, .75)
+    frame.st, frame.view, frame.canvas = st, view, canvas
+
+    -- The canvas size at the current zoom: the zone fills the view at zoom 1 (cut to fit, never stretched)
+    local function size()
+        local info = st.map and artInfo(st.map)
+        local k = info and math.max(vw / info.w, vh / info.h) or 1
+        local bw, bh = info and info.w * k or vw, info and info.h * k or vh
+
+        return bw * st.zoom, bh * st.zoom
+    end
+
+    -- Keeps the canvas covering the view, then places it
+    local function place(W, H)
+        st.ox = math.max(vw - W, math.min(0, st.ox)); st.dy = math.max(vh - H, math.min(0, st.dy))
+
+        canvas:ClearAllPoints(); canvas:SetPoint("TOPLEFT", view, "TOPLEFT", st.ox, -st.dy)
+    end
+
+    -- The canvas's line number i, made when first needed
+    local function getLine(i) st.lines[i] = st.lines[i] or canvas:CreateLine(nil, "ARTWORK"); return st.lines[i] end
+
+    -- The canvas's pin number i, made when first needed
+    local function getPin(i)
+        local pin = st.pins[i]
+
+        if pin then return pin end
+
+        pin = CreateFrame("Frame", nil, canvas); pin:SetSize(13, 13); pin:SetFrameLevel(canvas:GetFrameLevel() + 5)
+        pin.ring = pin:CreateTexture(nil, "BACKGROUND"); pin.ring:SetPoint("TOPLEFT", -1, 1); pin.ring:SetPoint("BOTTOMRIGHT", 1, -1); pin.ring:SetColorTexture(0, 0, 0, .8)
+        pin.bg = pin:CreateTexture(nil, "BORDER"); pin.bg:SetAllPoints(); pin.bg:SetColorTexture(1, 1, 1, 1)
+        pin.mark = pin:CreateFontString(nil, "OVERLAY", S.FONT_SMALL); pin.mark:SetPoint("CENTER", 0, 0); pin.mark:SetTextColor(0, 0, 0)
+
+        pin:EnableMouse(true)
+        pin:SetScript("OnEnter", function(self) GameTooltip:SetOwner(self, "ANCHOR_RIGHT"); GameTooltip:AddLine(self.title or ""); GameTooltip:Show() end)
+        pin:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        pin:SetScript("OnMouseUp", function() if frame.onClick and st.map then frame.onClick(st.map) end end)
+
+        st.pins[i] = pin
+
+        return pin
+    end
+
+    -- Paints the zone, its paths and pins at the current zoom and pan
+    local function redraw()
+        local W, H = size()
+
+        canvas:SetSize(W, H)
+        place(W, H)
+
+        local info = st.map and paintArt(canvas, st.tiles, st.fogs, st.map, W, H)
+
+        canvas.fallback:SetShown(not info)
+        frame.note:SetText(info and "" or (st.map and S.MapName(st.map) or ""))
+
+        for _, line in ipairs(st.lines) do line:Hide() end
+        for _, pin in ipairs(st.pins) do pin:Hide() end
+
+        local n = 0
+
+        for _, path in ipairs(canvas.CreateLine and st.paths or {}) do
+            for i = 2, #path do
+                n = n + 1
+
+                local line = getLine(n)
+
+                line:SetColorTexture(.95, .77, .42, .85); line:SetThickness(2)
+                line:SetStartPoint("TOPLEFT", canvas, path[i - 1].x / 100 * W, -path[i - 1].y / 100 * H)
+                line:SetEndPoint("TOPLEFT", canvas, path[i].x / 100 * W, -path[i].y / 100 * H)
+                line:Show()
+            end
+        end
+
+        for i, mark in ipairs(st.pinList) do
+            local pin = getPin(i)
+            local color = MINI_COLOR[mark.kind] or MINI_COLOR.both
+
+            pin.bg:SetVertexColor(color[1], color[2], color[3], 1); pin.mark:SetText(MINI_MARK[mark.kind] or "!"); pin.title = mark.title
+
+            pin:ClearAllPoints(); pin:SetPoint("CENTER", canvas, "TOPLEFT", mark.x / 100 * W, -mark.y / 100 * H)
+            pin:Show()
+        end
+    end
+
+    -- Shows a zone, zoomed to a quarter of it around x, y
+    function frame:SetPlace(map, x, y, pins, paths)
+        st.map, st.pinList, st.paths, st.zoom = map, pins or {}, paths or {}, MINI_ZOOM
+
+        local W, H = size()
+
+        st.ox, st.dy = vw / 2 - (x or 50) / 100 * W, vh / 2 - (y or 50) / 100 * H
+
+        redraw()
+    end
+
+    -- The cursor's spot inside the view, down-positive
+    local function cursor()
+        local cx, cy = GetCursorPosition()
+        local sc = view:GetEffectiveScale() or 1
+
+        return cx / sc - (view:GetLeft() or 0), (view:GetTop() or 0) - cy / sc
+    end
+
+    view:EnableMouse(true); view:EnableMouseWheel(true)
+    view:SetScript("OnMouseWheel", function(_, delta)
+        if not st.map then return end
+
+        local cx, cy = cursor()
+        local px, py = (cx - st.ox) / st.zoom, (cy - st.dy) / st.zoom
+
+        st.zoom = math.max(1, math.min(6, st.zoom * (delta > 0 and 1.25 or 0.8)))
+        st.ox, st.dy = cx - px * st.zoom, cy - py * st.zoom
+
+        redraw()
+    end)
+
+    -- a press and release without moving is a click (the full map); moving more than a few pixels drags the map
+    view:SetScript("OnMouseDown", function(_, btn)
+        if btn ~= "LeftButton" or not st.map then return end
+
+        st.down, st.dragged = true, false
+        st.sx, st.sy = cursor(); st.ox0, st.dy0 = st.ox, st.dy
+    end)
+
+    view:SetScript("OnUpdate", function()
+        if not st.down then return end
+        if IsMouseButtonDown and not IsMouseButtonDown("LeftButton") then st.down = false return end
+
+        local cx, cy = cursor()
+
+        if not st.dragged and math.abs(cx - st.sx) + math.abs(cy - st.sy) < 4 then return end
+
+        st.dragged = true
+        st.ox, st.dy = st.ox0 + (cx - st.sx), st.dy0 + (cy - st.sy)
+
+        place(size())
+    end)
+
+    view:SetScript("OnMouseUp", function(_, btn)
+        local click = st.down and not st.dragged and btn == "LeftButton"
+
+        st.down = false
+
+        if click and frame.onClick and st.map then frame.onClick(st.map) end
+    end)
+
+    -- lights up on hover
+    view:SetScript("OnEnter", function() frame:SetBackdropBorderColor(S.AR, S.AG, S.AB, 1) end)
+    view:SetScript("OnLeave", function() frame:SetBackdropBorderColor(.25, .28, .4, 1) end)
+
+    return frame
 end
 
 ---------------------------------------------------------------------------
@@ -873,7 +1059,7 @@ local function redraw()
 
     win:SetHeight(math.max(baseH + 44 + 40 + 12, 420))
     panel:SetHeight(baseH)
-    bar:Show()
+    bar:SetShown(not session.temp)
 
     -- header
     local maps = sessionMaps()
@@ -881,7 +1067,7 @@ local function redraw()
 
     for i, m in ipairs(maps) do if m == map then idx = i end end
 
-    win.title:SetText(session.char .. " - " .. session.name)
+    win.title:SetText(session.temp and session.name or (session.char .. " - " .. session.name))
     win.sub:SetText(S.MapName(map) .. (#maps > 1 and ("   " .. idx .. "/" .. #maps .. " zones") or "") .. (session.note and ("   |cfff3c56b" .. session.note .. "|r") or ""))
     win.prev:SetEnabled(#maps > 1); win.next:SetEnabled(#maps > 1)
     win.follow:SetText(autoFollow and "Auto zone: on" or "Auto zone: off")
@@ -900,6 +1086,17 @@ local function redraw()
         end
 
         prev = point
+    end
+
+    -- routes a made-up session brings along (an NPC that walks about)
+    for _, path in ipairs(session.paths or {}) do
+        if path.map == map then
+            for i = 2, #path.points do
+                local a, b = path.points[i - 1], path.points[i]
+
+                segment(a.x / 100 * W, a.y / 100 * H, b.x / 100 * W, b.y / 100 * H, .95, .77, .42, .85, 2)
+            end
+        end
     end
 
     -- pins
@@ -1244,7 +1441,13 @@ local function build()
     end)
 
     win:SetScript("OnShow", function() S.ViewerRedraw() end)
-    win:SetScript("OnHide", function() playing = false end)
+    win:SetScript("OnHide", function()
+        playing = false
+
+        -- a made-up session (quest places) is never kept
+        if session and session.temp then S.ViewerSetSession(nil) end
+    end)
+
     win:Hide()
 end
 
@@ -1270,6 +1473,31 @@ function S.ViewerSetSession(sess)
 
     if sess then indexPins(); S.Safe("viewer", buildTimeline) end
     if win and win:IsShown() then S.ViewerRedraw() end
+end
+
+-- Opens the map window on a quest's places, from a session made up for it: never saved or sent, gone when the
+-- window closes. places = { { kind = "pickup" or "turnin", qid =, quest =, npc =, map =, spawns = { { x =, y = } }, paths = } }
+function S.ViewerShowPlaces(title, places, map)
+    if not win then build() end
+
+    local now = time()
+    local events, paths = {}, {}
+
+    for _, p in ipairs(places) do
+        for _, sp in ipairs(p.spawns or {}) do
+            events[#events + 1] = { t = now + #events, k = p.kind == "turnin" and "T" or "A", q = p.qid, quest = p.quest, npc = p.npc, map = p.map, x = sp.x, y = sp.y }
+        end
+
+        for _, points in ipairs(p.paths or {}) do paths[#paths + 1] = { map = p.map, points = points } end
+    end
+
+    local sess = { id = "sterling-places", name = title, char = title, start = now, stop = now + #events, events = events, trail = {}, zones = {}, paths = paths, temp = true }
+
+    S.ViewerSetSession(sess)
+
+    viewMap, autoFollow, zoom, ox, dy, playT = map, false, 1, 0, 0, sess.stop
+
+    win:Show(); S.ViewerRedraw()
 end
 
 -- Compare two sessions. The one recorded by this character is "you"; the other is "them" and is the one played back.
