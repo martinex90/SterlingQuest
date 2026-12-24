@@ -25,6 +25,7 @@ local pinIndex = {}
 local compare = nil                   -- { diff=, mine=, theirs= } when a comparison is loaded
 local panelMode = "timeline"          -- or "compare"
 local foldCmp = {}
+local lit                             -- the quest whose pins are ringed (places only)
 
 local ROW_COLOR = { pickup = { S.AR, S.AG, S.AB }, turnin = { .49, .89, .64 }, ["do"] = { .95, .77, .42 }, travel = { .76, .66, 1 },
                     flight = { .76, .66, 1 }, ride = { .4, .8, .9 }, hearth = { .4, .8, .9 }, dungeon = { 1, .61, .57 }, ding = { .49, .89, .64 }, skip = { 1, .61, .57 }, note = { .95, .85, .4 } }
@@ -230,8 +231,8 @@ end
 -- frame.onClick(map). frame:SetPlace(map, x, y, pins, paths) shows a zone; pins = { { x =, y =, kind =, title = } },
 -- kind "pickup", "turnin" or "both"; paths = { { { x =, y = }, ... } }. Coordinates are 0-100.
 ---------------------------------------------------------------------------
-local MINI_COLOR = { pickup = { 1, .82, .2 }, turnin = { .49, .89, .64 }, both = { .95, .77, .42 } }
-local MINI_MARK = { pickup = "!", turnin = "?", both = "!" }
+local MINI_COLOR = { pickup = { 1, .82, .2 }, turnin = { .49, .89, .64 }, both = { .95, .77, .42 }, ["do"] = { .54, .72, 1 } }
+local MINI_MARK = { pickup = "!", turnin = "?", both = "!", ["do"] = "o" }
 local MINI_ZOOM = 2
 
 -- Makes a small zone map, w x h, on parent
@@ -475,11 +476,39 @@ local function joinNames(list, max)
     return s
 end
 
+-- The side panel's list when the map shows places instead of a session: a heading per zone, a row per place
+local function buildPlaceList()
+    local zones, byMap = {}, {}
+
+    for _, p in ipairs(session.places) do
+        local key = p.map or 0
+        local zone = byMap[key]
+
+        if not zone then
+            zone = { map = p.map, name = p.map and S.MapName(p.map) or "No place on a map", t = session.start, t2 = session.start, rows = {} }
+            byMap[key] = zone; zones[#zones + 1] = zone
+        end
+
+        local spawns = p.spawns or {}
+        local sp = spawns[1]
+        local bits = {}
+
+        if p.npc and p.npc ~= "" then bits[#bits + 1] = p.npc .. (sp and (" (%.0f, %.0f)"):format(sp.x, sp.y) or "") end
+        if #spawns > 1 then bits[#bits + 1] = #spawns .. " places" end
+        if p.note and p.note ~= "" then bits[#bits + 1] = p.note end
+
+        zone.rows[#zone.rows + 1] = { t = session.start, kind = p.kind, label = p.quest or "", sub = table.concat(bits, "  -  "), pin = p.n, map = p.map, x = sp and sp.x, y = sp and sp.y, place = p }
+    end
+
+    timeline = zones
+end
+
 -- The timeline: the session split into zones, each with what happened there
 local function buildTimeline()
     local zones = {}
 
     if not session then timeline = zones return end
+    if session.places then buildPlaceList() return end
 
     local ev = session.events
     local inProg, inOrder = {}, {}     -- quests in the log right now (by qid), names in pick-up order
@@ -712,6 +741,7 @@ local function rowFrame(i)
     row:SetScript("OnEnter", function(self)
         self.hl:Show()
 
+        if self.row and self.row.place then S.ViewerLight(self.row.place.qid) end
         if self.row and self.row.quests and #self.row.quests > 3 then
             GameTooltip:SetOwner(self, "ANCHOR_LEFT"); GameTooltip:AddLine("Quests in the log")
 
@@ -721,9 +751,21 @@ local function rowFrame(i)
         end
     end)
 
-    row:SetScript("OnLeave", function(self) self.hl:Hide(); GameTooltip:Hide() end)
+    row:SetScript("OnLeave", function(self) self.hl:Hide(); GameTooltip:Hide(); if lit then S.ViewerLight(nil) end end)
     row:SetScript("OnClick", function(self)
         if not self.row then return end
+
+        -- a place: its zone, with the place in the middle when zoomed in
+        if self.row.place then
+            if self.row.map and self.row.x then
+                viewMap = self.row.map
+                ox, dy = CANVAS_W / 2 - self.row.x / 100 * CANVAS_W * zoom, baseH / 2 - self.row.y / 100 * baseH * zoom
+
+                S.ViewerRedraw()
+            end
+
+            return
+        end
 
         playing = false; playT = self.row.t; autoFollow = true
 
@@ -755,6 +797,7 @@ local function headFrame(i)
         if self.cmp then foldCmp[self.cmp] = not foldCmp[self.cmp]; S.ViewerRedraw() return end
         if not self.zone then return end
         if btn == "RightButton" then collapsed[self.idx] = not collapsed[self.idx]; S.ViewerRedraw() return end
+        if session and session.places then viewMap = self.zone.map or viewMap; S.ViewerRedraw() return end
 
         playing = false; playT = self.zone.t; autoFollow = true
 
@@ -868,11 +911,15 @@ local function drawTimeline(now)
     local y, ri, hi = 0, 0, 0
     local curY
     local curRow, curZone
+    local places = session.places ~= nil     -- places have no times: the zone on the map is the current one
 
     for zi, zone in ipairs(timeline) do
-        if zone.t <= now then curZone = zi end
+        if places then if zone.map == viewMap then curZone = zi end
+        else
+            if zone.t <= now then curZone = zi end
 
-        for _, row in ipairs(zone.rows) do if row.t <= now then curRow = row end end
+            for _, row in ipairs(zone.rows) do if row.t <= now then curRow = row end end
+        end
     end
 
     for zi, zone in ipairs(timeline) do
@@ -887,7 +934,7 @@ local function drawTimeline(now)
 
         if zi == curZone then h.name:SetTextColor(1, .85, .3) else h.name:SetTextColor(.9, .92, 1) end
 
-        h.time:SetText(S.Clock(zone.t) .. "  " .. fmtDur(zone.t2 - zone.t))
+        h.time:SetText(places and "" or (S.Clock(zone.t) .. "  " .. fmtDur(zone.t2 - zone.t)))
         h:ClearAllPoints(); h:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -y); h:SetPoint("RIGHT", content, "RIGHT", 0, 0)
         h:Show()
 
@@ -901,15 +948,17 @@ local function drawTimeline(now)
 
                 r.row = row
 
-                local color = ROW_COLOR[row.kind] or { .8, .8, .8 }
+                local color = (places and MINI_COLOR or ROW_COLOR)[row.kind] or { .8, .8, .8 }
 
                 r.kind:SetText(ROW_LABEL[row.kind] or row.kind:upper()); r.kind:SetTextColor(color[1], color[2], color[3])
                 r.label:SetText(row.label or "")
                 r.sub:SetText(row.sub or "")
                 r.badge:SetText(row.pin and tostring(row.pin) or "")
-                r.time:SetText(S.Clock(row.t))
+                r.time:SetText(places and "" or S.Clock(row.t))
 
                 local past = row.t <= now
+
+                if row.place then past = not row.place.later end
 
                 if past then r.label:SetTextColor(S.TR, S.TG, S.TB) else r.label:SetTextColor(.7, .72, .78) end
 
@@ -984,6 +1033,25 @@ local function segment(x1, y1, x2, y2, r, g, b, a, w)
     end
 end
 
+-- The tooltip of a pin with places: each NPC there, with its quests
+local function placeTip(list)
+    local who
+
+    for _, event in ipairs(list) do
+        local at = (event.npc or "") .. (" (%.0f, %.0f)"):format(event.x, event.y)
+        local color = MINI_COLOR[event.place.kind] or MINI_COLOR.both
+
+        if at ~= who then GameTooltip:AddLine(at, 1, 1, 1); who = at end
+
+        GameTooltip:AddDoubleLine((event.place.n and (event.place.n .. ". ") or "") .. (event.quest or ""), (ROW_LABEL[event.place.kind] or ""):lower(), .85, .88, .95, color[1], color[2], color[3])
+
+        if event.place.note and event.place.note ~= "" then GameTooltip:AddLine(event.place.note, .56, .6, .7) end
+    end
+
+    GameTooltip:AddLine("Click: set arrow.", .5, .55, .65)
+    GameTooltip:Show()
+end
+
 -- The next free pin
 local function getPin()
     pinN = pinN + 1
@@ -995,6 +1063,7 @@ local function getPin()
 
         pin:SetSize(14, 14); pin:SetFrameLevel(canvas:GetFrameLevel() + 5)
 
+        pin.glow = pin:CreateTexture(nil, "BACKGROUND", nil, -1); pin.glow:SetPoint("TOPLEFT", -4, 4); pin.glow:SetPoint("BOTTOMRIGHT", 4, -4); pin.glow:SetColorTexture(1, 1, 1, .9); pin.glow:Hide()
         pin.ring = pin:CreateTexture(nil, "BACKGROUND"); pin.ring:SetPoint("TOPLEFT", -1, 1); pin.ring:SetPoint("BOTTOMRIGHT", 1, -1); pin.ring:SetColorTexture(0, 0, 0, .7)
         pin.bg = pin:CreateTexture(nil, "BORDER"); pin.bg:SetAllPoints(); pin.bg:SetColorTexture(1, 1, 1, 1)
         pin.num = pin:CreateFontString(nil, "OVERLAY", S.FONT_SMALL); pin.num:SetPoint("CENTER", 0, 0); pin.num:SetTextColor(S.TR, S.TG, S.TB)
@@ -1002,7 +1071,11 @@ local function getPin()
         pin.num:SetShadowColor(0, 0, 0, 1); pin.num:SetShadowOffset(1, -1)
         pin:EnableMouse(true)
         pin:SetScript("OnEnter", function(self)
-            GameTooltip:SetOwner(self, "ANCHOR_RIGHT"); GameTooltip:AddLine(self.title or "")
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+
+            if self.list then placeTip(self.list) return end
+
+            GameTooltip:AddLine(self.title or "")
 
             if self.sub then GameTooltip:AddLine(self.sub, .8, .83, .9, true) end
 
@@ -1013,6 +1086,17 @@ local function getPin()
         pin:SetScript("OnLeave", function() GameTooltip:Hide() end)
         pin:SetScript("OnMouseUp", function(self, btn)
             if not self.ev then return end
+
+            -- a place: the arrow goes there
+            if self.list then
+                local ev = self.ev
+
+                S.SetWaypoint({ kind = ev.place.kind, qid = ev.q, quest = ev.quest, npc = ev.npc, map = ev.map, x = ev.x, y = ev.y })
+                msg("Arrow set: " .. (ev.quest or "") .. ((ev.npc and ev.npc ~= "") and (", " .. ev.npc) or "") .. ".")
+
+                return
+            end
+
             if btn == "RightButton" then
                 if S.SetWaypoint and self.ev.map and self.ev.x then
                     S.SetWaypoint({ kind = "note", map = self.ev.map, x = self.ev.x, y = self.ev.y, text = self.title or "Sterling Quest Sync pin" })
@@ -1029,6 +1113,63 @@ local function getPin()
     return pin
 end
 
+-- The pins for places on a map. Places closer together than a pin is wide share one; zooming in splits them up.
+-- It carries their numbers, or ! and ? when they have none, and is faded when nothing there can be done yet.
+local function drawPlaces(map, W, H)
+    local spots = {}
+
+    for _, event in ipairs(session.events) do
+        if event.map == map then
+            local x, y = event.x / 100 * W, event.y / 100 * H
+            local spot
+
+            for _, other in ipairs(spots) do if math.abs(other.x - x) < 17 and math.abs(other.y - y) < 14 then spot = other break end end
+
+            if not spot then spot = { x = x, y = y, list = {} }; spots[#spots + 1] = spot end
+
+            spot.list[#spot.list + 1] = event
+        end
+    end
+
+    for _, spot in ipairs(spots) do
+        local pin = getPin()
+        local kind, later, numbers, seen = nil, true, {}, {}
+
+        for _, event in ipairs(spot.list) do
+            local p = event.place
+
+            kind = (kind == nil or kind == p.kind) and p.kind or "both"
+
+            if not p.later then later = false end
+            if p.n and not seen[p.n] then seen[p.n] = true; numbers[#numbers + 1] = p.n end
+        end
+
+        local color = MINI_COLOR[kind] or MINI_COLOR.both
+        local text = table.concat(numbers, ",", 1, math.min(#numbers, 3)) .. (#numbers > 3 and "+" or "")
+
+        if text == "" then text = MINI_MARK[kind] or "!" end
+
+        pin.bg:SetVertexColor(color[1], color[2], color[3], 1)
+        pin.num:SetText(text); pin.num:SetTextColor(0, 0, 0); pin.num:SetShadowColor(0, 0, 0, 0)
+
+        pin:SetWidth(math.max(14, (pin.num:GetStringWidth() or 8) + 6))
+
+        pin.ev, pin.list, pin.n = spot.list[1], spot.list, nil
+
+        pin:ClearAllPoints(); pin:SetPoint("CENTER", canvas, "TOPLEFT", spot.x, -spot.y)
+        pin:SetAlpha(later and .55 or 1)
+        pin:Show()
+    end
+
+    S.ViewerLight(lit)
+end
+
+-- The header for a session (playback buttons) or for places (just the zones and the world map)
+local function layoutHeader(places)
+    win.follow:SetShown(not places); win.center:SetShown(not places); bar:SetShown(not places)
+    win.world:ClearAllPoints(); win.world:SetPoint("RIGHT", places and win.prev or win.center, "LEFT", -6, 0)
+end
+
 -- Draws the map window: art, trail, pins, side panel
 local function redraw()
     if not win or not win:IsShown() then return end
@@ -1042,6 +1183,7 @@ local function redraw()
     if marker then marker:Hide() end
     if not session then
         win.sub:SetText("No session. Record one or import one first.")
+        layoutHeader(false)
         drawArt(viewMap or (C_Map and C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player")) or 1414)
         bar:Hide()
 
@@ -1057,9 +1199,9 @@ local function redraw()
     local map = viewMap
     local W, H = drawArt(map)
 
-    win:SetHeight(math.max(baseH + 44 + 40 + 12, 420))
+    win:SetHeight(math.max(baseH + 44 + (session.places and 6 or 52), 420))
     panel:SetHeight(baseH)
-    bar:SetShown(not session.temp)
+    layoutHeader(session.places ~= nil)
 
     -- header
     local maps = sessionMaps()
@@ -1067,7 +1209,7 @@ local function redraw()
 
     for i, m in ipairs(maps) do if m == map then idx = i end end
 
-    win.title:SetText(session.temp and session.name or (session.char .. " - " .. session.name))
+    win.title:SetText(session.places and session.name or (session.char .. " - " .. session.name))
     win.sub:SetText(S.MapName(map) .. (#maps > 1 and ("   " .. idx .. "/" .. #maps .. " zones") or "") .. (session.note and ("   |cfff3c56b" .. session.note .. "|r") or ""))
     win.prev:SetEnabled(#maps > 1); win.next:SetEnabled(#maps > 1)
     win.follow:SetText(autoFollow and "Auto zone: on" or "Auto zone: off")
@@ -1099,6 +1241,8 @@ local function redraw()
         end
     end
 
+    if session.places then drawPlaces(map, W, H); drawTimeline(now) return end
+
     -- pins
     for _, event in ipairs(session.events) do
         if isPinEvent(event) and event.map == map then
@@ -1108,7 +1252,10 @@ local function redraw()
 
             pin.bg:SetVertexColor(color[1], color[2], color[3], 1)
 
-            pin.num:SetText(n); pin.n = n; pin.ev = event
+            pin:SetWidth(14); pin.glow:Hide()
+            pin.num:SetText(n); pin.num:SetTextColor(S.TR, S.TG, S.TB); pin.num:SetShadowColor(0, 0, 0, 1)
+
+            pin.n, pin.ev, pin.list = n, event, nil
             pin.title, pin.sub = S.PinLabel(event)
             pin.sub = (pin.sub and (pin.sub .. "  ") or "") .. S.Clock(event.t)
 
@@ -1270,7 +1417,7 @@ local function build()
 
     win.world = CreateFrame("Button", nil, win, "UIPanelButtonTemplate"); win.world:SetSize(74, 20); win.world:SetPoint("RIGHT", win.center, "LEFT", -6, 0); win.world:SetText("World map")
 
-    win.world:SetScript("OnClick", function() S.MapToggleWorld() end)
+    win.world:SetScript("OnClick", function() if session and session.places then S.ShowZoneOnMap(viewMap) else S.MapToggleWorld() end end)
 
     -- map art + canvas
     view = CreateFrame("Frame", nil, win); view:SetPoint("TOPLEFT", 6, -44); view:SetSize(CANVAS_W, 466)
@@ -1444,8 +1591,8 @@ local function build()
     win:SetScript("OnHide", function()
         playing = false
 
-        -- a made-up session (quest places) is never kept
-        if session and session.temp then S.ViewerSetSession(nil) end
+        -- places are never kept
+        if session and session.places then S.ViewerSetSession(nil) end
     end)
 
     win:Hide()
@@ -1475,8 +1622,23 @@ function S.ViewerSetSession(sess)
     if win and win:IsShown() then S.ViewerRedraw() end
 end
 
--- Opens the map window on a quest's places, from a session made up for it: never saved or sent, gone when the
--- window closes. places = { { kind = "pickup" or "turnin", qid =, quest =, npc =, map =, spawns = { { x =, y = } }, paths = } }
+-- Rings a quest's pins on the map; nil: none
+function S.ViewerLight(qid)
+    lit = qid
+
+    for i = 1, pinN do
+        local pin = pins[i]
+        local on = false
+
+        for _, event in ipairs(qid and pin.list or {}) do if event.q == qid then on = true end end
+
+        pin.glow:SetShown(on); pin:SetFrameLevel(canvas:GetFrameLevel() + (on and 7 or 5))
+    end
+end
+
+-- Opens the map window on places instead of a recorded session. They're a session made up for the window: never saved or
+-- sent, gone when it closes. places = { { kind = "pickup", "do" or "turnin", qid =, quest =, npc =, map =, spawns = { { x =, y = } },
+-- paths =, n = number on the pin, later = can't be done yet (faded), note = why } }, in the order the side panel lists them.
 function S.ViewerShowPlaces(title, places, map)
     if not win then build() end
 
@@ -1484,20 +1646,22 @@ function S.ViewerShowPlaces(title, places, map)
     local events, paths = {}, {}
 
     for _, p in ipairs(places) do
-        for _, sp in ipairs(p.spawns or {}) do
-            events[#events + 1] = { t = now + #events, k = p.kind == "turnin" and "T" or "A", q = p.qid, quest = p.quest, npc = p.npc, map = p.map, x = sp.x, y = sp.y }
+        for _, sp in ipairs(p.map and p.spawns or {}) do
+            events[#events + 1] = { t = now, k = p.kind == "turnin" and "T" or "A", q = p.qid, quest = p.quest, npc = p.npc, map = p.map, x = sp.x, y = sp.y, place = p }
         end
 
         for _, points in ipairs(p.paths or {}) do paths[#paths + 1] = { map = p.map, points = points } end
     end
 
-    local sess = { id = "sterling-places", name = title, char = title, start = now, stop = now + #events, events = events, trail = {}, zones = {}, paths = paths, temp = true }
+    local sess = { id = "sterling-places", name = title, char = title, start = now, stop = now, events = events, trail = {}, zones = {}, paths = paths, places = places }
 
     S.ViewerSetSession(sess)
 
     viewMap, autoFollow, zoom, ox, dy, playT = map, false, 1, 0, 0, sess.stop
 
     win:Show(); S.ViewerRedraw()
+
+    if S.InCombat() then S.Safe("viewer", redraw) end     -- you asked for it, so draw it once now
 end
 
 -- Compare two sessions. The one recorded by this character is "you"; the other is "them" and is the one played back.
@@ -1542,6 +1706,7 @@ local oldSet = S.MapSetSession
 -- Keeps the map window on the same session as the world map
 function S.MapSetSession(sess)
     if oldSet then oldSet(sess) end
+    if not sess and session and session.places then return end     -- places on show stay when a path starts or stops
 
     S.ViewerSetSession(sess)
 end
