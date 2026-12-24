@@ -50,6 +50,12 @@ do('S.UI_Toggle(true); SterlingQuestFrame.notice._outsideOK = true')
 for tab in ["catchup", "path", "sessions", "sync"]:
     do(f'S.UI_Tab("{tab}"); S.UI_Update()')
     audit("SterlingQuestFrame", "main/" + tab)
+# the same tabs in a window dragged as big as it goes
+do('SterlingQuestDB.opts.mainW, SterlingQuestDB.opts.mainH = 560, 768')
+for tab in ["catchup", "path", "sessions", "sync"]:
+    do(f'S.UI_Tab("{tab}"); S.UI_Update(); S.UI_Update()')
+    audit("SterlingQuestFrame", "big main/" + tab)
+do('SterlingQuestDB.opts.mainW, SterlingQuestDB.opts.mainH = nil, nil; S.UI_Update()')
 # catch-up with a path started, then the Path tab in both views
 do('S.UI_Tab("catchup"); S.UI_Update(); S.CatchupStart("Brannoc Ashvale", 500); S.UI_Update()')
 audit("SterlingQuestFrame", "main/catchup+path")
