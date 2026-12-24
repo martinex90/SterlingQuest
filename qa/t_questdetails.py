@@ -95,7 +95,38 @@ m.view._scripts.OnMouseDown(m.view, "LeftButton"); m.view._scripts.OnMouseUp(m.v
 sim.pump(1)
 check("small map: a click opens Sterling's full map", do('return SterlingQuestMapViewer ~= nil and SterlingQuestMapViewer:IsShown()'))
 check("full map: titled with the quest", do('return SterlingQuestMapViewer.title:GetText()') == "Long Road", do('return SterlingQuestMapViewer.title:GetText()'))
-check("full map: the made-up session isn't saved", do('for _, s in ipairs(SterlingQuestDB.sessions or {}) do if s.temp or s.name == "Long Road" then return false end end return true'))
+check("full map: the made-up session isn't saved", do('for _, s in ipairs(SterlingQuestDB.sessions or {}) do if s.places or s.name == "Long Road" then return false end end return true'))
+
+# the full map shows places, not a recording: marks, no clock times, no playback, and a pin click sets the arrow
+m = do('''local w = SterlingQuestMapViewer; local out = { pins = {}, tips = {}, texts = {} }
+local function walk(f)
+    for _, r in ipairs(f._children) do if r._kind == "FontString" and r._shown and r:GetText() then out.texts[#out.texts + 1] = r:GetText() end end
+    for _, c in ipairs(f._children) do
+        if c:IsShown() then
+            if rawget(c, "list") and rawget(c, "num") then
+                out.pins[#out.pins + 1] = c.num:GetText(); c._scripts.OnEnter(c)
+                for _, l in ipairs(GameTooltip._lines or {}) do out.tips[#out.tips + 1] = l end
+                PIN = c
+            end
+            walk(c)
+        end
+    end
+end
+walk(w)
+out.follow, out.world = w.follow:IsShown(), w.world:IsShown()
+return out''')
+pins, tips, texts = [str(x) for x in m["pins"].values()], [clean(x) for x in m["tips"].values()], [clean(x) for x in m["texts"].values()]
+check("full map: a ! on each place it starts", pins == ["!", "!"], pins)
+check("full map: the pin names the NPC, spot and what to do", any(t.startswith("Warden Tal (4") for t in tips) and any(t.startswith("Long Road") and t.endswith("pick up") for t in tips), tips)
+check("full map: nothing about playback or having done it", not any("playback" in t or "Picked up" in t for t in tips), tips)
+check("full map: the side panel lists both places, without clock times", "PICK UP" in texts and "TURN IN" in texts and not any(re.search(r"\d:\d\d", t) for t in texts), texts)
+check("full map: no playback buttons", not m["follow"] and m["world"])
+do('WP = nil; PIN._scripts.OnMouseUp(PIN, "LeftButton")')
+check("full map: a click on a pin sets the arrow", do('return WP ~= nil and WP.map') == 1500)
+do('OPENED = nil; OpenWorldMap = function(id) OPENED = id end; SterlingQuestMapViewer.world._scripts.OnClick(SterlingQuestMapViewer.world)')
+check("full map: World map opens the game's map on that zone", do('return OPENED') == 1500)
+do('S.MapSetSession(nil)'); sim.pump(1)
+check("full map: starting or stopping a path leaves it alone", do('return SterlingQuestMapViewer.title:GetText()') == "Long Road")
 do('SterlingQuestMapViewer:Hide(); S.ViewerToggle()')
 check("full map: gone once closed (nothing to reopen)", not do('return SterlingQuestMapViewer:IsShown()'))
 
