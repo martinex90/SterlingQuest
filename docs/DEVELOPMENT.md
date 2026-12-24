@@ -199,6 +199,7 @@ Records a play session (positions, quests, flights, boats, hearths, dungeons, le
     - Any text beside a button gets a right anchor and `SetWordWrap(false)`, so a wider font truncates instead of overlapping.
     - Don't give a region two centre anchors that disagree (LEFT to one frame and RIGHT to another at a different height). Use a TOP anchor plus RIGHT.
     - Every Sterling window follows Window size and opacity (set in `Window()`).
+    - **The main window can be dragged bigger** (contributed): a grip in its corner (`buildGrip`), from the standard 370 x 510 up to 560 wide and the screen's height. Kept in `opts.mainW` / `opts.mainH` (saved per character, cleared by Reset settings); a double-click puts the standard size back; no grip when the window is locked or on Path's Less. `fitWindow()` sets the size on every update except while `main.sizing`, and never sets the height anywhere else. Lists work out their row count from `extraSize()` (Path: from the room), and their rows are made when first needed, so at the standard size everything is as before. Catch-up gives a third of the extra height to the zone list. `qa/t_resize.py`; the layout audit also checks every tab at the largest size.
     - Title bar: title left; version, Help and Options right-aligned; a long title is cut short.
     - Options: every control and label starts 4 in; section titles sit 8 inside their bar.
     - With more than 6 partners the "N more" line sits under the list (it used to land on + Add). The Everyone window widens and narrows its columns up to 10 partners.

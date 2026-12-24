@@ -416,7 +416,6 @@ end
 local main, tabs, pages, builders = nil, {}, {}, {}
 local save, box
 local addWin, invWin, offWin   -- Add a partner window, sync invite prompt, offline sync window
-local ROWS = 24          -- rows that exist; how many show depends on "expanded" and how tall the window is
 
 -- In the full view, as many step rows as fit between the card and the bottom buttons (the window can be any size).
 local function pathRowsFit(page)
@@ -425,7 +424,7 @@ local function pathRowsFit(page)
     if not (top and bottom) then page.rowGap = 18; return 12 end
 
     local room = top - bottom - 26                      -- the button row (22) plus a little air
-    local n = math.max(4, math.min(ROWS, math.floor(room / 18)))
+    local n = math.max(4, math.floor(room / 18))
 
     -- spread the rows over the room that's left so there's no dead band above the buttons (18 to 21 apart)
     page.rowGap = math.max(18, math.min(21, room / n))
@@ -433,9 +432,35 @@ local function pathRowsFit(page)
     return n
 end
 
-local STD_H = 510        -- one window height for every tab; only "Less" on Path collapses it
+-- The standard window size, the same for every tab; only "Less" on Path collapses it. Dragging the corner makes it bigger
+-- (opts.mainW and mainH), up to MAX_W wide and the height of the screen.
+local STD_W, STD_H = 370, 510
+local MAX_W = 560
 local SHOW_SMALL = 0     -- "Less" shows only the active step
 local current = "catchup"
+
+-- The window's largest height: the screen's, in the window's own units
+local function maxHeight()
+    return math.max(STD_H, math.floor((UIParent:GetHeight() or STD_H) * (UIParent:GetEffectiveScale() or 1) / (main:GetEffectiveScale() or 1)))
+end
+
+-- Gives the window its size: yours, or the height a small view needs. Left alone while you're dragging the corner.
+local function fitWindow(small)
+    if not main.sizing then
+        main.grip:SetShown(not small and not S.Opt("lock", false))
+
+        main:SetWidth(math.max(STD_W, math.min(MAX_W, S.Opt("mainW", STD_W))))
+        main:SetHeight(small or math.max(STD_H, math.min(maxHeight(), S.Opt("mainH", STD_H))))
+    end
+
+    -- Blizzard's tabs run from corner to corner
+    local width = main:GetWidth()
+
+    if rawget(main, "Tabs") and main.tabsWidth ~= width then main.tabsWidth = width; S.LayoutTabs(main, main.Tabs) end
+end
+
+-- How much wider and taller than standard the window is now
+local function extraSize() return math.max(0, (main:GetWidth() or STD_W) - STD_W), math.max(0, (main:GetHeight() or STD_H) - STD_H) end
 
 -- One tab of the navy look's own tab strip
 local function Tab(parent, key, text, x, w)
@@ -551,7 +576,7 @@ local function BuildPath(page)
     page.rows = {}
 
     -- wheel over the list scrolls through the whole path (done steps above, upcoming below)
-    page.listArea = CreateFrame("Frame", nil, page); page.listArea:SetPoint("TOPLEFT", card, "BOTTOMLEFT", 0, -14); page.listArea:SetPoint("RIGHT", page, "RIGHT", 0, 0); page.listArea:SetHeight(ROWS * 18)
+    page.listArea = CreateFrame("Frame", nil, page); page.listArea:SetPoint("TOPLEFT", card, "BOTTOMLEFT", 0, -14); page.listArea:SetPoint("RIGHT", page, "RIGHT", 0, 0); page.listArea:SetHeight(18)
 
     page.listArea:EnableMouseWheel(true)
 
@@ -572,10 +597,13 @@ local function BuildPath(page)
         S.UI_Update()
     end)
 
-    for i = 1, ROWS do
+    -- A step row, made when first needed
+    page.Row = function(i)
+        if page.rows[i] then return page.rows[i] end
+
         local frame = CreateFrame("Frame", nil, page); frame:SetHeight(17)
 
-        frame:SetPoint("TOPLEFT", card, "BOTTOMLEFT", 14, -16 - (i - 1) * 18); frame:SetPoint("RIGHT", page, "RIGHT", -12, 0)
+        frame:SetPoint("TOPLEFT", card, "BOTTOMLEFT", 14, -16 - (i - 1) * (page.lastGap or 18)); frame:SetPoint("RIGHT", page, "RIGHT", -12, 0)
 
         frame.dotl = frame:CreateTexture(nil, "ARTWORK"); frame.dotl:SetSize(7, 7); frame.dotl:SetPoint("LEFT", -12, 0); frame.dotl:SetTexture("Interface\\Buttons\\WHITE8x8"); frame.dotl:SetVertexColor(.33, .38, .5, 1)
         frame.pill = Pill(frame); frame.pill:SetPoint("LEFT", 0, 0); frame.pill:SetScale(.85); frame.pill.minW = 62   -- PICK UP, TURN IN, DO, TRAVEL... all one width
@@ -644,9 +672,11 @@ local function BuildPath(page)
         end)
 
         page.rows[i] = frame
+
+        return frame
     end
 
-    local line = page:CreateTexture(nil, "BACKGROUND"); line:SetPoint("TOPLEFT", card, "BOTTOMLEFT", 6, -12); line:SetWidth(2); line:SetHeight(ROWS * 18); line:SetColorTexture(S.Navy(.25, .3, .42))
+    local line = page:CreateTexture(nil, "BACKGROUND"); line:SetPoint("TOPLEFT", card, "BOTTOMLEFT", 6, -12); line:SetWidth(2); line:SetHeight(18); line:SetColorTexture(S.Navy(.25, .3, .42))
 
     page.tlline = line
 
@@ -706,7 +736,7 @@ local function BuildPath(page)
     page.empty = page:CreateFontString(nil, "OVERLAY", S.FONT_SMALL); page.empty:SetPoint("TOPLEFT", card, "BOTTOMLEFT", 0, -16); page.empty:SetWidth(330); page.empty:SetJustifyH("LEFT"); page.empty:SetTextColor(.56, .6, .7)
 end
 
-local SROWS = 7
+local SROWS, SROW_H = 7, 50     -- rows at the standard window height, and how far apart they are
 
 -- The Sessions tab: list of recorded sessions
 local function BuildSessions(page)
@@ -718,22 +748,25 @@ local function BuildSessions(page)
 
     page.recstate = top:CreateFontString(nil, "OVERLAY", S.FONT_SMALL); page.recstate:SetPoint("LEFT", page.recbtn, "RIGHT", 8, 0); page.recstate:SetTextColor(.56, .6, .7)
     page.count = top:CreateFontString(nil, "OVERLAY", S.FONT_SMALL); page.count:SetPoint("RIGHT", -4, 0); page.count:SetTextColor(.42, .46, .55)
-    page.rows = {}; page.offset = 0
+    page.rows = {}; page.offset = 0; page.visible = SROWS
 
     -- the list scrolls with the mouse wheel and a slim bar once there are more sessions than rows
-    page.listArea = CreateFrame("Frame", nil, page); page.listArea:SetPoint("TOPLEFT", 0, -32); page.listArea:SetPoint("RIGHT", 0, 0); page.listArea:SetHeight(SROWS * 50 - 4)
+    page.listArea = CreateFrame("Frame", nil, page); page.listArea:SetPoint("TOPLEFT", 0, -32); page.listArea:SetPoint("RIGHT", 0, 0); page.listArea:SetHeight(SROWS * SROW_H - 4)
 
     page.listArea:EnableMouseWheel(true)
-    page.listArea:SetScript("OnMouseWheel", function(_, d) page.offset = math.max(0, math.min((page.offset or 0) - d, #SterlingQuestDB.sessions - SROWS)); S.UI_Update() end)
+    page.listArea:SetScript("OnMouseWheel", function(_, d) page.offset = math.max(0, math.min((page.offset or 0) - d, #SterlingQuestDB.sessions - page.visible)); S.UI_Update() end)
 
     page.sb = MiniScroll(page, function(off) page.offset = off; S.UI_Update() end)
 
     page.sb:SetPoint("TOPRIGHT", page.listArea, "TOPRIGHT", 0, 0); page.sb:SetPoint("BOTTOMRIGHT", page.listArea, "BOTTOMRIGHT", 0, 0)
 
-    for i = 1, SROWS do
+    -- A session row, made when first needed
+    page.Row = function(i)
+        if page.rows[i] then return page.rows[i] end
+
         local row = Box(page); row:SetHeight(46)
 
-        row:SetPoint("TOPLEFT", 0, -32 - (i - 1) * 50); row:SetPoint("RIGHT", -10, 0)
+        row:SetPoint("TOPLEFT", 0, -32 - (i - 1) * SROW_H); row:SetPoint("RIGHT", -10, 0)
         row:EnableMouseWheel(true); row:SetScript("OnMouseWheel", function(_, d) page.listArea:GetScript("OnMouseWheel")(page.listArea, d) end)
         row:SetBackdropColor(1, 1, 1, .025); row:SetBackdropBorderColor(.2, .23, .32, 1)
 
@@ -786,6 +819,8 @@ local function BuildSessions(page)
         row:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
         page.rows[i] = row
+
+        return row
     end
 
     page.hint = page:CreateFontString(nil, "OVERLAY", S.FONT_SMALL); page.hint:SetPoint("BOTTOMLEFT", 4, 4); page.hint:SetTextColor(.42, .46, .55)
@@ -1121,7 +1156,7 @@ local function BuildSync(page)
     -- partners list in a box; four rows show, wheel for the rest
     local ROWH = 30
 
-    page.rows = {}; page.VISIBLE = 6; page.offset = 0
+    page.rows = {}; page.STD_ROWS = 6; page.VISIBLE = page.STD_ROWS; page.ROWH = ROWH; page.offset = 0
     page.listBox = Box(page); page.listBox:SetPoint("TOPLEFT", 0, y); page.listBox:SetPoint("RIGHT", 0, 0); page.listBox:SetHeight(page.VISIBLE * ROWH + 4)
 
     page.listBox:SetBackdropColor(1, 1, 1, .025); page.listBox:SetBackdropBorderColor(.23, .27, .37, 1)
@@ -1264,10 +1299,8 @@ local function BuildSync(page)
         return row
     end
 
-    y = y - (page.VISIBLE * ROWH + 4) - 10
-
-    -- this session
-    local frame = CreateFrame("Frame", nil, page); frame:SetPoint("TOPLEFT", 0, y); frame:SetPoint("RIGHT", 0, 0); frame:SetHeight(96)
+    -- this session, right under the list however tall that is
+    local frame = CreateFrame("Frame", nil, page); frame:SetPoint("TOPLEFT", page.listBox, "BOTTOMLEFT", 0, -10); frame:SetPoint("RIGHT", 0, 0); frame:SetHeight(96)
 
     page.stats = frame
     frame.title = frame:CreateFontString(nil, "OVERLAY", "GameFontNormal"); frame.title:SetPoint("TOPLEFT", 4, 0); frame.title:SetTextColor(.96, .97, 1)
@@ -1465,6 +1498,14 @@ local function UpdateSync(page)
 
     -- rows: a window of VISIBLE partners starting at page.offset
     for _, row in ipairs(page.rows) do row:Hide() end
+
+    fitWindow()
+
+    local _, taller = extraSize()
+
+    page.VISIBLE = math.min(S.MAX_PARTNERS, page.STD_ROWS + math.floor(taller / page.ROWH))
+
+    page.listBox:SetHeight(page.VISIBLE * page.ROWH + 4)
 
     page.offset = math.max(0, math.min(page.offset or 0, math.max(0, #partners - page.VISIBLE)))
 
@@ -1845,7 +1886,7 @@ local function BuildOptions(outer)
     Row("Show the minimap button", "mmbtn", true, function() SterlingQuestDB.hideMinimap = not S.Opt("mmbtn", true); if SterlingQuestMinimapButton then if SterlingQuestDB.hideMinimap then SterlingQuestMinimapButton:Hide() else SterlingQuestMinimapButton:Show() end end end)
 
     Section("Window")
-    Row("Lock the window in place", "lock", false)
+    Row("Lock the window in place", "lock", false, function() S.UI_Update() end)
 
     local lookDD = Choice("Look", { { "wow", "WoW (game frames)" }, { "navy", "Flat (your colours)" } }, function() return S.Opt("skin", "wow") end,
         function(v) SterlingQuestDB.opts.skin = v; if S.UI_FlatShown then S.UI_FlatShown() end end)
@@ -2492,6 +2533,8 @@ function S.UI_ApplyOptions()
     local sc, al = S.Opt("scale", 1), S.Opt("alpha", 1)
 
     for _, window in ipairs(S.windows or {}) do window:SetAlpha(al); window:SetScale(sc) end
+
+    if main and main:IsShown() then S.UI_Update() end     -- a bigger scale leaves less room, and a locked window has no corner grip
 end
 
 ---------------------------------------------------------------------------
@@ -2530,8 +2573,10 @@ local function BuildCatchup(page)
 
     page:HookScript("OnShow", function() page.follow = true; page.manual = nil end)
 
-    -- zone list: 5 rows, wheel or scroll bar for more
+    -- zone list: 5 rows (more in a taller window), wheel or scroll bar for the rest
     local ZH, ZN = 18, 5
+
+    page.ZH, page.ZN, page.zoneVisible = ZH, ZN, ZN
 
     page.zoneBox = Box(page); page.zoneBox:SetPoint("TOPLEFT", 0, y); page.zoneBox:SetPoint("RIGHT", 0, 0); page.zoneBox:SetHeight(ZN * ZH + 4)
 
@@ -2544,7 +2589,10 @@ local function BuildCatchup(page)
 
     page.zsb:SetPoint("TOPRIGHT", -3, -3); page.zsb:SetPoint("BOTTOMRIGHT", -3, 3)
 
-    for i = 1, ZN do
+    -- A zone row, made when first needed
+    page.ZoneRow = function(i)
+        if page.zoneRows[i] then return page.zoneRows[i] end
+
         local button = CreateFrame("Button", nil, page.zoneBox); button:SetHeight(ZH); button:SetPoint("TOPLEFT", 2, -2 - (i - 1) * ZH); button:SetPoint("RIGHT", -12, 0)
 
         button.hl = button:CreateTexture(nil, "HIGHLIGHT"); button.hl:SetAllPoints(); button.hl:SetColorTexture(S.AR, S.AG, S.AB, .15)
@@ -2555,27 +2603,28 @@ local function BuildCatchup(page)
         button:SetScript("OnClick", function() if button.key then page.zone = button.key; page.manual = true; page.offset = 0; S.UI_Update() end end)
 
         page.zoneRows[i] = button
+
+        return button
     end
 
     page.zoneEmpty = page.zoneBox:CreateFontString(nil, "OVERLAY", S.FONT_SMALL); page.zoneEmpty:SetPoint("CENTER"); page.zoneEmpty:SetWidth(310); page.zoneEmpty:SetTextColor(.5, .55, .65)
-    y = y - (ZN * ZH + 4) - 6
-    page.summary = page:CreateFontString(nil, "OVERLAY", S.FONT_SMALL); page.summary:SetPoint("TOPLEFT", 4, y); page.summary:SetPoint("RIGHT", -4, 0); page.summary:SetJustifyH("LEFT"); page.summary:SetTextColor(.7, .74, .84); page.summary:SetWordWrap(false)
-    y = y - 18
+
+    -- everything under the zone list hangs off it, so it moves along when the list gets taller
+    page.summary = page:CreateFontString(nil, "OVERLAY", S.FONT_SMALL); page.summary:SetPoint("TOPLEFT", page.zoneBox, "BOTTOMLEFT", 4, -6); page.summary:SetPoint("RIGHT", -4, 0); page.summary:SetJustifyH("LEFT"); page.summary:SetTextColor(.7, .74, .84); page.summary:SetWordWrap(false)
 
     -- column headers so the right-hand side reads at a glance
-    page.hdr = CreateFrame("Frame", nil, page); page.hdr:SetPoint("TOPLEFT", 0, y); page.hdr:SetPoint("RIGHT", 0, 0); page.hdr:SetHeight(14)
+    page.hdr = CreateFrame("Frame", nil, page); page.hdr:SetPoint("TOPLEFT", page.zoneBox, "BOTTOMLEFT", 0, -24); page.hdr:SetPoint("RIGHT", 0, 0); page.hdr:SetHeight(14)
 
     local h1 = page.hdr:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall"); h1:SetPoint("LEFT", 4, 0); h1:SetText("Quest"); h1:SetTextColor(S.Accent())
     local h3 = page.hdr:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall"); h3:SetPoint("RIGHT", -14, 0); h3:SetWidth(34); h3:SetJustifyH("RIGHT"); h3:SetText("Lvl"); h3:SetTextColor(S.Accent())
     local h2 = page.hdr:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall"); h2:SetPoint("RIGHT", h3, "LEFT", -8, 0); h2:SetText("Details"); h2:SetTextColor(S.Accent())
 
     page.hdrLine = page.hdr:CreateTexture(nil, "ARTWORK"); page.hdrLine:SetPoint("BOTTOMLEFT", 2, -1); page.hdrLine:SetPoint("BOTTOMRIGHT", -12, -1); page.hdrLine:SetHeight(1); page.hdrLine:SetColorTexture(S.AR, S.AG, S.AB, .35)
-    y = y - 18
 
     -- plan list
     local PH = 16
 
-    page.plan = CreateFrame("Frame", nil, page); page.plan:SetPoint("TOPLEFT", 0, y); page.plan:SetPoint("BOTTOMRIGHT", 0, 30)
+    page.plan = CreateFrame("Frame", nil, page); page.plan:SetPoint("TOPLEFT", page.zoneBox, "BOTTOMLEFT", 0, -42); page.plan:SetPoint("BOTTOMRIGHT", 0, 30)
 
     page.plan:EnableMouseWheel(true)
     page.plan:SetScript("OnMouseWheel", function(_, d) page.offset = math.max(0, (page.offset or 0) - d * 3); S.UI_Update() end)
@@ -2702,7 +2751,7 @@ local GROUP_COLOR = { ready = "|cff7ee2a2", inlog = "|cff8ab8ff", locked = "|cff
 
 -- Fills the Catch-up tab
 local function UpdateCatchup(page)
-    main:SetHeight(STD_H); main.right:SetText("")
+    fitWindow(); main.right:SetText("")
 
     -- partner
     if not S.catchupWho or not S.snaps[S.catchupWho] then
@@ -2727,6 +2776,12 @@ local function UpdateCatchup(page)
     page.zoneInfo = nil
 
     local zones = who and S.CatchupZones(who)
+    local wider, taller = extraSize()
+
+    -- a third of a taller window goes to the zone list, as long as there are zones to fill it
+    page.zoneVisible = math.max(page.ZN, math.min(page.ZN + math.floor(taller / 3 / page.ZH), zones and #zones or 0))
+
+    page.zoneBox:SetHeight(page.zoneVisible * page.ZH + 4)
 
     if not S.HasAddon("Questie") or (who and zones == nil) then
         page.zoneEmpty:SetText("|cffffd100Catch-up needs Questie|r\nIt reads Questie's quest database to work out what you're missing. Install or enable Questie, then /reload. Sync, Compare, Path and recording all work without it."); page.zoneEmpty:Show()
@@ -2768,16 +2823,16 @@ local function UpdateCatchup(page)
     if page.scrollToSel and selIdx then page.zoneOffset = selIdx - 1 end
 
     page.scrollToSel = nil
-    page.zoneOffset = math.max(0, math.min(page.zoneOffset or 0, math.max(0, #shown - #page.zoneRows)))
+    page.zoneOffset = math.max(0, math.min(page.zoneOffset or 0, math.max(0, #shown - page.zoneVisible)))
 
     if #shown == 0 then
         page.zoneEmpty:SetText(#zones == 0 and ("You're caught up with " .. S.PartnerLabel(who) .. " everywhere.") or "No zone matches that."); page.zoneEmpty:Show()
     else page.zoneEmpty:Hide() end
     local have = false
 
-    for i = 1, #page.zoneRows do
+    for i = 1, page.zoneVisible do
         local zone = shown[page.zoneOffset + i]
-        local r = page.zoneRows[i]
+        local r = page.ZoneRow(i)
 
         if zone then
             r.key = zone.key; r.text:SetText(zone.name); r.n:SetText(zone.count .. " to catch up")
@@ -2790,7 +2845,7 @@ local function UpdateCatchup(page)
         end
     end
 
-    page.zsb:Set(page.zoneOffset, #page.zoneRows, #shown)
+    page.zsb:Set(page.zoneOffset, page.zoneVisible, #shown)
 
     -- nothing chosen and you're not standing in a listed zone: the first one
     if (not page.zone or not selIdx) and shown[1] then
@@ -2847,7 +2902,7 @@ local function UpdateCatchup(page)
             for _, chainQuest in ipairs(row.chain.chain) do names[#names + 1] = chainQuest.name end
 
             r.text:SetText("        |cff8a93a8then|r " .. GROUP_COLOR.locked .. table.concat(names, " > ") .. "|r")
-            r.text:SetWidth(0); r.text:SetWidth(math.min(r.text:GetStringWidth() or 200, 300))
+            r.text:SetWidth(0); r.text:SetWidth(math.min(r.text:GetStringWidth() or 200, 300 + wider))
             r.meta:SetText(""); r.lvl:SetText(""); r.hl:SetAlpha(1)
         elseif row.header then
             local g = row.header
@@ -2859,7 +2914,7 @@ local function UpdateCatchup(page)
             local color = GROUP_COLOR[item.state] or S.TEXT_HEX
 
             r.text:SetText("   " .. row.n .. ".  " .. color .. item.name .. "|r")
-            r.text:SetWidth(0); r.text:SetWidth(math.min(r.text:GetStringWidth() or 200, 215))
+            r.text:SetWidth(0); r.text:SetWidth(math.min(r.text:GetStringWidth() or 200, 215 + wider / 2))
 
             -- the quest's own level in the game's difficulty colour, like the quest log (the level needed to take it is in the tooltip);
             -- a quest that scales with you shows the level it needs, plain
@@ -3450,11 +3505,92 @@ local function catchupNow()
     return false
 end
 
+-- The grip in the main window's corner: drag it to make the window bigger, double-click it for the standard size
+local function buildGrip()
+    local grip = CreateFrame("Button", nil, main); grip:SetSize(12, 12); grip:SetPoint("BOTTOMRIGHT", 0, 0); grip:SetFrameLevel(main:GetFrameLevel() + 9)
+    local dots, lastClick, queued = {}, 0, false
+
+    grip:SetHitRectInsets(0, -5, 0, -5)
+
+    for _, at in ipairs({ { 0, 0 }, { 1, 0 }, { 2, 0 }, { 0, 1 }, { 1, 1 }, { 0, 2 } }) do
+        local dot = grip:CreateTexture(nil, "OVERLAY"); dot:SetSize(2, 2); dot:SetPoint("BOTTOMRIGHT", -3 - at[1] * 3, 3 + at[2] * 3)
+
+        dots[#dots + 1] = dot
+    end
+
+    -- Colours the grip: lit under the cursor and while you drag it
+    local function paint(on) for _, dot in ipairs(dots) do if on then dot:SetColorTexture(S.AR, S.AG, S.AB, 1) else dot:SetColorTexture(.6, .62, .68, .8) end end end
+
+    -- Lets go of the corner: keeps the size and the spot
+    local function stop()
+        if not main.sizing then return end
+
+        main.sizing = nil
+
+        main:GetScript("OnDragStop")(main)
+
+        SterlingQuestDB.opts.mainW, SterlingQuestDB.opts.mainH = math.floor(main:GetWidth() + .5), math.floor(main:GetHeight() + .5)
+
+        paint(false)
+        S.UI_Update()
+
+        for _, window in ipairs(S.windows or {}) do if window ~= main and window.sterlingSide and window:IsShown() then pcall(S.PlaceSide, window) end end
+    end
+
+    grip:SetScript("OnEnter", function() paint(true) end)
+    grip:SetScript("OnLeave", function() if not main.sizing then paint(false) end end)
+    grip:SetScript("OnMouseDown", function(_, btn)
+        if btn ~= "LeftButton" or S.Opt("lock", false) then return end
+
+        local now = GetTime()
+
+        if now - lastClick < .35 then
+            lastClick = 0; SterlingQuestDB.opts.mainW, SterlingQuestDB.opts.mainH = nil, nil
+
+            S.UI_Update()
+
+            return
+        end
+
+        lastClick = now
+
+        if main.SetResizeBounds then main:SetResizeBounds(STD_W, STD_H, MAX_W, maxHeight())
+        else main:SetMinResize(STD_W, STD_H); main:SetMaxResize(MAX_W, maxHeight()) end
+
+        main.sizing = true
+
+        main:StartSizing("BOTTOMRIGHT")
+    end)
+
+    grip:SetScript("OnMouseUp", stop)
+    main:HookScript("OnHide", stop)
+
+    -- the page fills up as you drag
+    main:HookScript("OnSizeChanged", function()
+        if not main.sizing or queued then return end
+
+        queued = true
+
+        C_Timer.After(.03, function()
+            queued = false
+
+            if main.sizing then S.UI_Update() end
+        end)
+    end)
+
+    main:SetResizable(true)
+    paint(false)
+
+    main.grip = grip
+end
+
 -- The main window: title row, tabs, pages
 local function BuildMain()
     local ver = (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata("Sterling", "Version")) or (GetAddOnMetadata and GetAddOnMetadata("Sterling", "Version")) or "?"
 
-    main = Window("SterlingQuestFrame", 370, 330, "Sterling Quest Sync")
+    main = Window("SterlingQuestFrame", STD_W, STD_H, "Sterling Quest Sync")
+
+    buildGrip()
 
     -- the version sits beside the title in the small font, so the title row has room for Options and Help
     main.ver = main.head:CreateFontString(nil, "OVERLAY", S.FONT_SMALL); main.ver:SetText("v" .. ver); main.ver:SetTextColor(.53, .57, .65)
@@ -3729,6 +3865,8 @@ local function UpdatePath(page)
         page.b3:ClearAllPoints(); if compact then page.b3:SetPoint("BOTTOMRIGHT", 0, 0) else page.b3:SetPoint("RIGHT", page.b4, "LEFT", -4, 0) end
     end
 
+    fitWindow(compact and 38 + 20 + 58 + 8 + 21 + 12)
+
     local maxRows = SterlingQuestDB.opts.expanded and pathRowsFit(page) or SHOW_SMALL
     local gap = SterlingQuestDB.opts.expanded and (page.rowGap or 18) or 18
 
@@ -3749,10 +3887,10 @@ local function UpdatePath(page)
     top = math.max(1, math.min(top, math.max(1, #S.steps - maxRows + 1)))
     page.top = top
 
-    for r = 1, ROWS do
+    for r = 1, math.max(maxRows, #page.rows) do
         local idx = top + r - 1
         local nextStep = r <= maxRows and S.steps[idx] or nil
-        local row = page.rows[r]
+        local row = page.Row(r)
 
         row.step = nextStep
 
@@ -3781,9 +3919,6 @@ local function UpdatePath(page)
     -- the "earlier / more" line is gone: the scroll bar shows it, and the follow line says "step x of y"
     page.scrollHint:SetText("")
     page.tlline:SetHeight(math.max(1, shown * (page.lastGap or 18) - 6))
-
-    if compact then main:SetHeight(38 + 20 + 58 + 8 + 21 + 12)
-    else main:SetHeight(STD_H) end
 end
 
 -- Fills the Sessions tab
@@ -3798,19 +3933,23 @@ local function UpdateSessions(page)
     page.rest:SetShown(SterlingQuestDB.trash ~= nil and #SterlingQuestDB.trash > 0)
     page.count:SetText(#list .. (#list == 1 and " session" or " sessions"))
 
-    local shown = 0
+    fitWindow()
 
-    page.offset = math.max(0, math.min(page.offset or 0, math.max(0, #list - SROWS)))
+    local wider, taller = extraSize()
 
-    page.sb:Set(page.offset, SROWS, #list)
+    page.visible = SROWS + math.floor(taller / SROW_H)
+    page.offset = math.max(0, math.min(page.offset or 0, math.max(0, #list - page.visible)))
 
-    for i = 1, SROWS do
-        local row, sess = page.rows[i], list[page.offset + i]
+    page.listArea:SetHeight(page.visible * SROW_H - 4)
+    page.sb:Set(page.offset, page.visible, #list)
+
+    for i = 1, math.max(page.visible, #page.rows) do
+        local row, sess = page.Row(i), i <= page.visible and list[page.offset + i] or nil
 
         row.sess = sess
 
         if sess then
-            shown = i; row:Show()
+            row:Show(); row.meta:SetWidth(190 + wider)
 
             local mine = not sess.imported
 
@@ -3829,8 +3968,6 @@ local function UpdateSessions(page)
             row.b2:SetScript("OnClick", function() S.MapSetSession(sess); S.MapToggle() end)
         else row:Hide() end
     end
-
-    main:SetHeight(STD_H)
 end
 
 -- The next free line in the Compare tab
