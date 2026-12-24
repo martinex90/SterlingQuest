@@ -53,6 +53,9 @@ for tab in ["catchup", "path", "sessions", "sync"]:
 # catch-up with a path started, then the Path tab in both views
 do('S.UI_Tab("catchup"); S.UI_Update(); S.CatchupStart("Brannoc Ashvale", 500); S.UI_Update()')
 audit("SterlingQuestFrame", "main/catchup+path")
+# the map window with the Catch-up list on it
+do('S.UI_ListMap({ what = "list", who = "Brannoc Ashvale", zone = 500 })'); sim.pump(1); audit("SterlingQuestMapViewer", "map window (list)")
+do('SterlingQuestMapViewer:Hide()')
 # the quest details window, with a short and a very long quest name
 do('S.UI_QuestDetails(1)'); audit("SterlingQuestDetails", "quest details")
 do('S.UI_QuestDetails(8)'); audit("SterlingQuestDetails", "quest details (long name)")

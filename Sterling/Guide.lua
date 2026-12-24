@@ -461,7 +461,7 @@ local HELP =
         { h = "Path order" },
         { l = { "Shortest: the shortest walk from where you stand, picking up before doing before turning in.",
                 "Their order: the order your partner finished them in." } },
-        { p = "Start path sends the list to the Path tab. Show on map opens the zone." },
+        { p = "Start path sends the list to the Path tab. Show on map puts the list's numbers on Sterling's map." },
     } },
     { "path", "Path",
     {
