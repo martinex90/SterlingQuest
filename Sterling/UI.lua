@@ -696,7 +696,7 @@ local function BuildPath(page)
 
     page.b3 = Button(page, "Map", 42); page.b3:SetPoint("RIGHT", page.b4, "LEFT", -4, 0)
 
-    page.b3:SetScript("OnClick", function() S.MapToggle() end)
+    page.b3:SetScript("OnClick", function() if S.catchupLabel then S.UI_ListMap({ what = "path" }) else S.MapToggle() end end)
 
     page.more = Button(page, "More", 44); page.more:SetPoint("RIGHT", page.b3, "LEFT", -4, 0)
     page.scrollHint = page:CreateFontString(nil, "OVERLAY", S.FONT_SMALL); page.scrollHint:SetPoint("BOTTOM", page.undo, "TOP", 0, 6); page.scrollHint:SetPoint("LEFT", 0, 0); page.scrollHint:SetJustifyH("LEFT"); page.scrollHint:SetTextColor(.42, .46, .55)
@@ -2631,6 +2631,8 @@ local function BuildCatchup(page)
 
             local item = row.it
 
+            if S.ViewerTag() then S.ViewerLight(item.qid) end     -- its pin lights up on the map too
+
             GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
 
             if row.chainRow then
@@ -2663,7 +2665,7 @@ local function BuildCatchup(page)
             GameTooltip:Show()
         end)
 
-        row:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        row:SetScript("OnLeave", function() GameTooltip:Hide(); S.ViewerLight(nil) end)
 
         page.planRows[i] = row
 
@@ -2679,7 +2681,7 @@ local function BuildCatchup(page)
 
     page.map = Button(page, "Show on map", 92); page.map:SetPoint("LEFT", page.start, "RIGHT", 4, 0)
 
-    page.map:SetScript("OnClick", function() local zone = page.zoneInfo; if zone then S.ShowZoneOnMap(zone.map) end end)
+    page.map:SetScript("OnClick", function() if page.zoneInfo then S.UI_ListMap({ what = "list", who = S.catchupWho, zone = page.zone }) end end)
 
     page.stop = Button(page, "Stop", 48); page.stop:SetPoint("LEFT", page.map, "RIGHT", 4, 0)
 
@@ -2888,6 +2890,148 @@ local function UpdateCatchup(page)
     page.start:SetEnabled(plan.total > 0); page.start:SetText(active and "Restart" or "Start path")
     page.map:SetEnabled(plan.zone.map ~= nil)
     page.stop:SetShown(S.catchupLabel ~= nil)
+end
+
+---------------------------------------------------------------------------
+-- Show on map: the Catch-up list, or the catch-up path you're on, as numbered pins in Sterling's map window.
+-- What the window shows is kept in its tag: { what = "list", who =, zone = } or { what = "path" }, plus sig, to spot changes.
+---------------------------------------------------------------------------
+-- The Catch-up list as places, with the numbers its rows have: where to pick a quest up, or hand it in once it's in your
+-- log. Faded when it can't be done yet. "Not available to you" has numbers in the list but no places here.
+local function listPlaces(plan)
+    local here, elsewhere, n = {}, {}, 0
+
+    for _, group in ipairs(plan.groups) do
+        for _, item in ipairs(group.items) do
+            n = n + 1
+
+            if group.key ~= "other" then
+                local quest = S.log[item.qid]
+                local sp = item.giver
+
+                if quest then sp = item.turnin elseif not sp then sp = S.QuestLocations(item.qid).pickup end
+
+                local p = { kind = quest and "turnin" or "pickup", qid = item.qid, quest = item.name, n = n }
+
+                p.npc = sp and (sp.kind == "item" and ("starts from an item: " .. sp.name) or sp.name) or "Questie doesn't know where"
+                p.later = item.state ~= "ready" and not (quest and quest.complete)
+                p.note = p.later and item.why or nil
+
+                if sp and sp.map and sp.x then p.map, p.spawns = sp.map, { { x = sp.x, y = sp.y } } end
+
+                local out = p.map == plan.zone.map and here or elsewhere
+
+                out[#out + 1] = p
+            end
+        end
+    end
+
+    for _, p in ipairs(elsewhere) do here[#here + 1] = p end
+
+    return here
+end
+
+-- The steps left on the path as places, with their step numbers and a line from each to the next in the same zone
+local function pathPlaces()
+    local places, last = {}, nil
+
+    -- Adds a stop
+    local function add(i, step, kind, npc, map, x, y)
+        local p = { kind = kind, qid = step.qid, quest = step.quest, npc = npc, n = i }
+
+        if map and x then
+            p.map, p.spawns = map, { { x = x, y = y } }
+
+            if last and last.map == map then p.paths = { { { x = last.x, y = last.y }, { x = x, y = y } } } end
+
+            last = { map = map, x = x, y = y }
+        end
+
+        places[#places + 1] = p
+    end
+
+    for i = S.CurrentIndex(), #S.steps do
+        local step = S.steps[i]
+
+        if not SterlingQuestDB.manual[i] and not S.StepSatisfied(step, i) then
+            if step.kind == "deliver" then
+                local from, to = (step.npc or ""):match("^(.-) >> (.*)$")
+
+                if not S.log[step.qid] then add(i, step, "pickup", from, step.map, step.x, step.y) end
+
+                add(i, step, "turnin", to, step.tmap, step.tx, step.ty)
+            elseif step.kind == "pickup" or step.kind == "turnin" or step.kind == "do" then add(i, step, step.kind, step.npc, step.map, step.x, step.y) end
+        end
+    end
+
+    return places
+end
+
+-- What to show for a tag: title, places and the map to open on; nil when there's nothing left to show
+local function listMapContent(tag)
+    local title, places, map
+
+    if tag.what == "path" then
+        if not S.catchupLabel then return nil end
+
+        title, places = S.catchupLabel, pathPlaces()
+    else
+        local plan = S.CatchupPlan(tag.who, tag.zone)
+
+        if not plan then return nil end
+
+        title, places, map = "Catch up to " .. S.PartnerLabel(tag.who) .. ": " .. plan.zone.name, listPlaces(plan), plan.zone.map
+    end
+
+    -- open on the first zone that has something, the list's own zone if it does (its places come first)
+    for _, p in ipairs(places) do if p.map then map = p.map break end end
+
+    local bits = {}
+
+    for _, p in ipairs(places) do
+        bits[#bits + 1] = table.concat({ p.kind, p.qid or 0, p.n, p.later and "later" or "now", p.map or 0, p.spawns and p.spawns[1].x or 0, p.spawns and p.spawns[1].y or 0, p.note or "" }, ":")
+    end
+
+    tag.sig = title .. "|" .. table.concat(bits, "|")
+
+    return title, places, map
+end
+
+-- Opens the map window on the Catch-up list or the path; closes it when it already shows that
+function S.UI_ListMap(tag)
+    local shown = S.ViewerTag()
+
+    if shown and shown.what == tag.what and shown.who == tag.who and shown.zone == tag.zone then SterlingQuestMapViewer:Hide() return end
+
+    local title, places, map = listMapContent(tag)
+
+    if not (title and map) then msg("Nothing to show on the map.") return end
+
+    S.ViewerShowPlaces(title, places, map, tag)
+end
+
+-- Keeps the map in step while it shows the list or the path: quests picked up or handed in, another zone picked in Catch-up
+local function refreshListMap()
+    local tag = S.ViewerTag()
+
+    if not tag or S.InCombat() then return end
+
+    local page = pages.catchup
+
+    if tag.what == "list" and main and main:IsShown() and current == "catchup" and page.zoneInfo and page.zoneInfo.map and (page.zone ~= tag.zone or S.catchupWho ~= tag.who) then
+        tag = { who = S.catchupWho, zone = page.zone, what = "list" }
+
+        local title, places, map = listMapContent(tag)
+
+        if title then S.ViewerShowPlaces(title, places, map, tag) end
+
+        return
+    end
+
+    local before = tag.sig
+    local title, places = listMapContent(tag)
+
+    if not title or #places == 0 then SterlingQuestMapViewer:Hide() elseif tag.sig ~= before then S.ViewerShowPlaces(title, places, nil, tag) end
 end
 
 ---------------------------------------------------------------------------
@@ -3951,7 +4095,7 @@ end
 -- Updates whatever is showing
 function S.UI_Update()
     if main and (main.testTag or S.testMode) then S.UI_TestTag() end
-    if not main or not main:IsShown() then if SterlingQuestMinimapButton then S.UI_MinimapState() end return end
+    if not main or not main:IsShown() then S.Safe("the map's quest list", refreshListMap); if SterlingQuestMinimapButton then S.UI_MinimapState() end return end
 
     versionNotice()
 
@@ -3962,6 +4106,8 @@ function S.UI_Update()
     elseif current == "sync" then S.Safe("the Sync tab", UpdateSync, pages.sync)
     elseif current == "catchup" then if catchupNow() then S.Safe("the Catch-up tab", UpdateCatchup, pages.catchup) end
     end
+
+    S.Safe("the map's quest list", refreshListMap)
 
     if pages.compare and pages.compare:IsShown() then UpdateCompare(pages.compare) end
     if addWin and addWin:IsShown() and addWin.refresh then S.Safe("the Add window", addWin.refresh) end

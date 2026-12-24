@@ -1636,10 +1636,14 @@ function S.ViewerLight(qid)
     end
 end
 
+-- The mark of the places the map window shows now; nil when it's closed or shows something else
+function S.ViewerTag() return win and win:IsShown() and session and session.tag or nil end
+
 -- Opens the map window on places instead of a recorded session. They're a session made up for the window: never saved or
 -- sent, gone when it closes. places = { { kind = "pickup", "do" or "turnin", qid =, quest =, npc =, map =, spawns = { { x =, y = } },
 -- paths =, n = number on the pin, later = can't be done yet (faded), note = why } }, in the order the side panel lists them.
-function S.ViewerShowPlaces(title, places, map)
+-- tag: the caller's own mark for S.ViewerTag. Without a map it's an update of the places on show: zone and zoom stay.
+function S.ViewerShowPlaces(title, places, map, tag)
     if not win then build() end
 
     local now = time()
@@ -1653,11 +1657,14 @@ function S.ViewerShowPlaces(title, places, map)
         for _, points in ipairs(p.paths or {}) do paths[#paths + 1] = { map = p.map, points = points } end
     end
 
-    local sess = { id = "sterling-places", name = title, char = title, start = now, stop = now, events = events, trail = {}, zones = {}, paths = paths, places = places }
+    local sess = { id = "sterling-places", name = title, char = title, start = now, stop = now, events = events, trail = {}, zones = {}, paths = paths, places = places, tag = tag }
+    local keepMap, keepFolds = viewMap, collapsed
 
     S.ViewerSetSession(sess)
 
-    viewMap, autoFollow, zoom, ox, dy, playT = map, false, 1, 0, 0, sess.stop
+    autoFollow, playT = false, sess.stop
+
+    if map then viewMap, zoom, ox, dy = map, 1, 0, 0 else viewMap, collapsed = keepMap, keepFolds end
 
     win:Show(); S.ViewerRedraw()
 
