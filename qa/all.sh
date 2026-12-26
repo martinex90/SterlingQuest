@@ -8,6 +8,7 @@ for t in t_sync t_offline t_pack t_multi t_guide t_smoke t_interop t_resync t_zo
     t_resize \
     t_questiereasons t_classquests t_reasonnames t_followclass t_catchuphide t_levelcolor t_zonescroll t_questdetails \
     t_catchupmap \
+    t_catchuppath \
     t_ahead t_online t_newpartner t_twopc t_app t_autopair t_hasapp \
     t_face t_favs t_details t_gidcheck t_testmode t_minimap t_scale t_status t_objtip t_secret t_style t_version; do
   out=$(timeout 600 python3 $t.py 2>&1)

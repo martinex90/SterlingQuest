@@ -4203,7 +4203,13 @@ function S.Recalc(announce)
         if SterlingQuestDB.path then S.Safe("waypoint", S.SetWaypoint, step) end
         if announce and lastIndex and SterlingQuestDB.path then
             if S.Opt("sound", true) and PlaySound then pcall(PlaySound, 3175) end
-            if S.Opt("chat", true) then if step then msg("Next: " .. S.StepLabel(step)) else msg("You're caught up. Path complete.") end end
+            if S.Opt("chat", true) then
+                local ok, after
+
+                if not step and S.catchupLabel and S.CatchupNext then ok, after = pcall(S.CatchupNext) end
+
+                msg(step and ("Next: " .. S.StepLabel(step)) or ok and after and ("Path complete. " .. after) or "You're caught up. Path complete.")
+            end
         end
 
         lastIndex = i

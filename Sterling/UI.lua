@@ -4046,7 +4046,11 @@ local function UpdatePath(page)
         card.npc:SetText(sess and "You've done everything in this session." or "Import a friend's session string, or pick one in Sessions and press Follow.")
         page.prog:SetWidth(1); page.prog:Hide()
     else
-        card.pill:Set("ding"); card.q:SetText("Caught up"); card.npc:SetText("Every step in this session is done."); card.way:SetText("")
+        local _, after
+
+        if S.catchupLabel and not sess and S.CatchupNext then _, after = S.CatchupNext() end
+
+        card.pill:Set("ding"); card.q:SetText("Caught up"); card.npc:SetText(after or ("Every step in this " .. (sess and "session" or "path") .. " is done.")); card.way:SetText("")
         page.prog:SetWidth(card:GetWidth()); page.prog:Show()
     end
 
