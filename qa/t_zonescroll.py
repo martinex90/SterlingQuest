@@ -31,19 +31,20 @@ def view():
 names, bar = view()
 check("8 zones: 5 on screen", len(names) == 5, names)
 check("8 zones: the scroll bar is up", bar)
-check("the bar knows 5 of 8 show", do('local b = S.UI_Page("catchup").zsb; return b.visible == 5 and b.total == 8 and b.offset == 0'))
+# "All zones" is the first row and stays there, so 8 zones are 9 rows
+check("the bar knows 5 of 9 rows show", do('local b = S.UI_Page("catchup").zsb; return b.visible == 5 and b.total == 9 and b.offset == 0'))
 first = names[0]
 do('local p = S.UI_Page("catchup"); p.zoneOffset = 0; S.UI_Update()')
-do('local b = S.UI_Page("catchup").zsb; b.offset = 3; S.UI_Page("catchup").zoneOffset = 3; S.UI_Update()')
+do('local b = S.UI_Page("catchup").zsb; b.offset = 4; S.UI_Page("catchup").zoneOffset = 4; S.UI_Update()')
 names, bar = view()
-check("scrolled to the end: the last zones show", len(names) == 5 and first not in names, names)
-check("...and the bar follows", do('return S.UI_Page("catchup").zsb.offset == 3'))
+check("scrolled to the end: the last zones show", len(names) == 5 and names[0] == "All zones" and names[-1] == "Zone 508", names)
+check("...and the bar follows", do('return S.UI_Page("catchup").zsb.offset == 4'))
 do('local p = S.UI_Page("catchup"); p.zoneBox._scripts.OnMouseWheel(p.zoneBox, 1)')
-check("the wheel still scrolls back", do('return S.UI_Page("catchup").zoneOffset == 2 and S.UI_Page("catchup").zsb.offset == 2'))
+check("the wheel still scrolls back", do('return S.UI_Page("catchup").zoneOffset == 3 and S.UI_Page("catchup").zsb.offset == 3'))
 
 # 3 zones: no bar
 do('local done = {}; for i = 1, 3 do done[80 + i] = true end; S.snaps["Brannoc Ashvale"].completed = done; S.snaps["Brannoc Ashvale"].seq = 4; S.UI_Update()')
 names, bar = view()
-check("3 zones: all show, no bar", len(names) == 3 and not bar, (names, bar))
+check("3 zones: all show, no bar", len(names) == 4 and not bar, (names, bar))
 check("no errors", P.errors() == 0, P.errors())
 print("ALL OK" if ok else "SOME FAILED")

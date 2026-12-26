@@ -3984,6 +3984,29 @@ function S.SetLegs(legs)
     S.Recalc(false)
 end
 
+-- Keeps the first `keep` legs, with their check-offs, and replaces the ones after them
+function S.SetLegsAfter(keep, legs)
+    local now = S.steps[S.CurrentIndex()]
+    local all, kept = {}, 0
+
+    for i = 1, math.min(keep, #S.legs) do all[i] = S.legs[i]; kept = kept + #all[i].steps end
+    for _, leg in ipairs(legs) do all[#all + 1] = leg end
+
+    S.legs = all
+    S.lastJump = nil
+
+    indexSteps()
+
+    for i in pairs(SterlingQuestDB.manual) do if i > kept then SterlingQuestDB.manual[i] = nil end end
+
+    local step = S.steps[S.CurrentIndex()]
+
+    -- the arrow only moves when the step you're on is another one
+    if not (now and step and now.kind == step.kind and now.qid == step.qid) then lastIndex = nil end
+
+    S.Recalc(false)
+end
+
 -- A quest's objectives with their text and whether each is finished
 function S.ObjectiveList(qid, logIndex)
     local objs
@@ -4201,6 +4224,7 @@ function S.Recalc(announce)
         local step = S.steps[i]
 
         if SterlingQuestDB.path then S.Safe("waypoint", S.SetWaypoint, step) end
+        if S.CatchupMoved then S.Safe("catch-up", S.CatchupMoved, step) end
         if announce and lastIndex and SterlingQuestDB.path then
             if S.Opt("sound", true) and PlaySound then pcall(PlaySound, 3175) end
             if S.Opt("chat", true) then
@@ -4208,12 +4232,16 @@ function S.Recalc(announce)
 
                 if not step and S.catchupLabel and S.CatchupNext then ok, after = pcall(S.CatchupNext) end
 
-                msg(step and ("Next: " .. S.StepLabel(step)) or ok and after and ("Path complete. " .. after) or "You're caught up. Path complete.")
+                -- at the end of a path through every zone the check for quests that opened up says what's next
+                if step then msg("Next: " .. S.StepLabel(step) .. (S.TripText and S.TripText(step) or ""))
+                elseif not (S.CatchupBusy and S.CatchupBusy()) then msg(ok and after and ("Path complete. " .. after) or "You're caught up. Path complete.") end
             end
         end
 
         lastIndex = i
     end
+
+    if S.TripTo then S.Safe("the trip to the next zone", S.TripTo, cur) end
 
     S.Safe("window", S.UI_Update)
 end
@@ -4232,6 +4260,8 @@ S.WORKS_WITH =
     { key = "TomTom", name = "TomTom", adds = "the arrow that points at your next step",
         without = "Sterling uses the game's own map pin instead (the diamond on the map and minimap).",
         chat = "TomTom isn't installed, so the next step is marked with the game's own map pin instead of an arrow." },
+    { key = "ShortestPathForever", name = "Shortest Path Forever", adds = "the way to the next zone on a Catch-up path, with flights and boats, and travel times to pick that zone",
+        without = "The arrow points straight at the next zone, and Sterling guesses the trip from the distance." },
 }
 
 -- Is another add-on Sterling works with (Questie, TomTom...) installed?
@@ -4254,7 +4284,7 @@ function S.WorksWithNote()
 
     for _, w in ipairs(S.WORKS_WITH) do
         if S.HasAddon(w.key) then told[w.key] = nil
-        elseif not told[w.key] then told[w.key] = true; msg(w.chat .. " |cff8a93a8(Options > General > Works with)|r") end
+        elseif w.chat and not told[w.key] then told[w.key] = true; msg(w.chat .. " |cff8a93a8(Options > General > Works with)|r") end
     end
 end
 
