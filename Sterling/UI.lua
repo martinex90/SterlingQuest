@@ -1910,7 +1910,7 @@ local function BuildOptions(outer)
         end
 
         ui.worksWith()
-        Note("Sterling runs without either. Each one adds the things listed.")
+        Note("Sterling runs without them. Each one adds the things listed.")
     end
 
     Section("Reset")
@@ -2129,6 +2129,7 @@ local function BuildOptions(outer)
 
     Row("Catch-up tab", "catchupTab", true, function() if S.UI_TabShown then S.UI_TabShown("catchup", S.Opt("catchupTab", true)) end if not S.Opt("catchupTab", true) and current == "catchup" then S.UI_Tab("sync") end end, "Quests a partner finished in a zone that you haven't, as a plan and a path. Needs Questie.")
     Row("Catch-up: include quests they only picked up", "catchupLog", false, function() if SterlingQuestDB.catchup then local catchup = SterlingQuestDB.catchup; S.CatchupStart(catchup.who, catchup.zone, true) end S.UI_Update() end, "Off: Catch-up only lists quests your partner turned in. On: quests still sitting in their log are added too.")
+    Row("Catch-up: Shortest Path Forever leads to the next zone", "catchupTrips", true, function() S.Recalc(false) end, "When the next step of a Catch-up path is on another map, Shortest Path Forever shows the way there, with flights and boats. Sterling's arrow takes over again when you arrive. Turn off \"Follow TomTom's arrow\" in its own options, or it works out a new route at every step.")
 
     local r3 = Button(page, "Send my log now", 110); r3:SetPoint("TOPLEFT", 4, y); r3:SetScript("OnClick", function() S.SyncWith(nil, "send") end)
 
@@ -2692,10 +2693,22 @@ local function UpdateCatchup(page)
 
     page.firstZone = shown[1] and shown[1].key or nil
 
+    -- the first row is "All zones", one path through every zone, and it stays there when the list scrolls
+    local everywhere = q == "" and #zones > 1 and { key = S.ALL_ZONES, name = "All zones", count = 0 } or nil
+
+    if everywhere then
+        for _, zone in ipairs(zones) do everywhere.count = everywhere.count + zone.count end
+
+        table.insert(shown, 1, everywhere)
+    end
+
     -- keep the chosen zone if it's still in the list; only pick a new one when the search filtered it out
     if page.follow and q == "" then
+        local catchup = SterlingQuestDB.catchup
         local here = S.CatchupHere(zones)
 
+        -- on a path through every zone that's the one to show, whichever zone you're in
+        if S.catchupLabel and catchup and catchup.who == who and catchup.zone == S.ALL_ZONES and everywhere then here = everywhere end
         if here and here.key ~= page.zone then page.zone = here.key; page.offset = 0 end
         if here then page.scrollToSel = true end
     end
@@ -2707,7 +2720,7 @@ local function UpdateCatchup(page)
     for k, zone in ipairs(shown) do if zone.key == page.zone then selIdx = k end end
 
     if not selIdx and q ~= "" and shown[1] then page.zone = shown[1].key; page.offset = 0; selIdx = 1 end
-    if page.scrollToSel and selIdx then page.zoneOffset = selIdx - 1 end
+    if page.scrollToSel and selIdx then page.zoneOffset = selIdx - (everywhere and 2 or 1) end
 
     page.scrollToSel = nil
     page.zoneOffset = math.max(0, math.min(page.zoneOffset or 0, math.max(0, #shown - #page.zoneRows)))
@@ -2720,6 +2733,8 @@ local function UpdateCatchup(page)
     for i = 1, #page.zoneRows do
         local zone = shown[page.zoneOffset + i]
         local r = page.zoneRows[i]
+
+        if i == 1 and everywhere then zone = everywhere end
 
         if zone then
             r.key = zone.key; r.text:SetText(zone.name); r.n:SetText(zone.count .. " to catch up")
@@ -2734,7 +2749,7 @@ local function UpdateCatchup(page)
 
     -- nothing chosen and you're not standing in a listed zone: the first one
     if (not page.zone or not selIdx) and shown[1] then
-        local pick = shown[1].key
+        local pick = page.firstZone
 
         if pick ~= page.zone then page.zone = pick; page.offset = 0; for i = 1, #page.zoneRows do local r = page.zoneRows[i]; r.sel:SetShown(r:IsShown() and r.key == pick) end end
     end
@@ -2749,7 +2764,8 @@ local function UpdateCatchup(page)
 
     page.zoneInfo = plan.zone
 
-    page.summary:SetText(("|cffd6dbe8%s|r: %s finished %d here, you finished %d.  " .. S.TEXT_HEX .. "%d to go.|r"):format(plan.zone.name, S.PartnerLabel(who), plan.theirs, plan.mine, plan.total))
+    if plan.zone.key == S.ALL_ZONES then page.summary:SetText(("|cffd6dbe8All zones|r: one path through all of them.  %s%d to go in %d zones.|r"):format(S.TEXT_HEX, plan.total, plan.zones))
+    else page.summary:SetText(("|cffd6dbe8%s|r: %s finished %d here, you finished %d.  " .. S.TEXT_HEX .. "%d to go.|r"):format(plan.zone.name, S.PartnerLabel(who), plan.theirs, plan.mine, plan.total)) end
 
     -- flat rows
     local flat = {}
@@ -2765,6 +2781,9 @@ local function UpdateCatchup(page)
         end
     end
 
+    -- all zones: the zones in the order the path takes them
+    for i, leg in ipairs(plan.legs or {}) do flat[#flat + 1] = { leg = leg, n = i } end
+
     local visible = math.floor((page.plan:GetHeight() or 200) / page.PH)
 
     page.offset = math.max(0, math.min(page.offset or 0, math.max(0, #flat - visible)))
@@ -2778,6 +2797,7 @@ local function UpdateCatchup(page)
 
         r.it = row.it or row.chain
         r.chainRow = row.chain ~= nil
+        r.leg = row.leg
 
         if row.chain then
             local names = {}
@@ -2791,6 +2811,13 @@ local function UpdateCatchup(page)
             local g = row.header
 
             r.text:SetText(GROUP_COLOR[g.key] .. g.title .. " (" .. #g.items .. ")|r"); r.text:SetWidth(0); r.text:SetWidth(math.min(r.text:GetStringWidth() or 200, 300)); r.meta:SetText(""); r.lvl:SetText("")
+            r.hl:SetAlpha(0)
+        elseif row.leg then
+            local leg = row.leg
+
+            r.text:SetText("   " .. row.n .. ".  " .. GROUP_COLOR.ready .. leg.title .. "|r"); r.text:SetWidth(0); r.text:SetWidth(math.min(r.text:GetStringWidth() or 200, 215))
+            r.meta:SetText(("%d step%s"):format(#leg.steps, #leg.steps == 1 and "" or "s"))
+            r.lvl:SetText(leg.low and (leg.low == leg.high and tostring(leg.low) or (leg.low .. "-" .. leg.high)) or "")
             r.hl:SetAlpha(0)
         else
             local item = row.it
@@ -2814,7 +2841,7 @@ local function UpdateCatchup(page)
     end
 
     page.psb:Set(page.offset, visible, #flat)
-    page.planEmpty:SetText(#flat == 0 and "Nothing to catch up on here." or "")
+    page.planEmpty:SetText(#flat > 0 and "" or plan.zone.key ~= S.ALL_ZONES and "Nothing to catch up on here." or plan.legs and "Nothing you can do right now." or "Working out the path...")
 
     local active = SterlingQuestDB.catchup and SterlingQuestDB.catchup.who == who and SterlingQuestDB.catchup.zone == page.zone
 
@@ -3426,6 +3453,13 @@ local function UpdatePath(page)
     end
 
     local card = page.card
+    local busy, going
+
+    if S.CatchupBusy then busy, going = S.CatchupBusy() end
+    if going then busy = nil end
+
+    -- a path through every zone takes a moment to work out
+    if busy then page.follow:SetText("|cff8ab8ff" .. busy .. "|r"); page.chip:Hide(); page.dist:SetText("") end
 
     if step then
         card.pill:Set(step.kind); card.q:SetText(StepText(step))
@@ -3456,8 +3490,8 @@ local function UpdatePath(page)
 
         local width = (i - 1) / math.max(1, #S.steps) * card:GetWidth(); page.prog:SetShown(width >= 1); page.prog:SetWidth(math.max(1, width))
     elseif #S.steps == 0 then
-        card.pill:Set("travel"); card.q:SetText(sess and "Nothing left to do" or "No path yet"); card.way:SetText("")
-        card.npc:SetText(sess and "You've done everything in this session." or "Import a friend's session string, or pick one in Sessions and press Follow.")
+        card.pill:Set("travel"); card.q:SetText(sess and "Nothing left to do" or busy and "Working out the path" or "No path yet"); card.way:SetText("")
+        card.npc:SetText(busy and "Your next step shows here in a moment." or sess and "You've done everything in this session." or "Import a friend's session string, or pick one in Sessions and press Follow.")
         page.prog:SetWidth(1); page.prog:Hide()
     else
         local _, after

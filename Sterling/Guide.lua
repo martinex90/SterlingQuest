@@ -209,7 +209,7 @@ function S.TourRunning() return tour ~= nil end
 -- One-time tips: the first time a tab opens, if the tour didn't already cover it.
 local TIPS =
 {
-    catchup = { "Catch-up", "Pick a friend and a zone to see the quests they did there that you haven't. Start path turns the list into steps you can follow." },
+    catchup = { "Catch-up", "Pick a friend and a zone to see the quests they did there that you haven't. Start path turns the list into steps you can follow. All zones, at the top of the list, makes one path through every zone." },
     path = { "Path", "Your next step is on the card, with the rest listed under it. Record your own run here, or follow one a friend sent you. Auto arrow points at each step in turn." },
     sessions = { "Sessions", "Runs you recorded or were sent. Right-click one to follow it, see it on the map, export it as a string, send it to a partner, rename or delete it.\n\nSessions older than 30 days are packed to save room and open normally." },
     sync = { "Sync", "Your partners. + Add invites a friend; they accept and your quest logs stay in step whenever you're both online. Right-click a partner for Compare, Offline sync and more." },

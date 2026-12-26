@@ -413,6 +413,8 @@ local function worldPos(map, x, y)
     return cont, v and v.x, v and v.y
 end
 
+S.WorldPos = worldPos
+
 local function r1(v) return math.floor(v * 10 + .5) / 10 end
 local function placeNow() local sub = GetSubZoneText and GetSubZoneText() or ""; return sub ~= "" and sub or (GetZoneText and GetZoneText() or "") end
 

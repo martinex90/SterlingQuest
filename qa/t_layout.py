@@ -54,6 +54,13 @@ for tab in ["catchup", "path", "sessions", "sync"]:
 do('S.UI_Tab("catchup"); S.UI_Update(); S.CatchupStart("Brannoc Ashvale", 500); S.UI_Update()')
 audit("SterlingQuestFrame", "main/catchup+path")
 do('S.UI_Tab("path"); S.UI_Update()'); audit("SterlingQuestFrame", "main/path steps")
+# every zone in one path: being worked out, then the zones in path order
+do('C_Map.GetBestMapForUnit = function() return 1500 end; S.UI_Tab("catchup"); local page = S.UI_Page("catchup"); page.zoneRows[1]:GetScript("OnClick")(page.zoneRows[1])')
+audit("SterlingQuestFrame", "main/catchup all zones, busy")
+sim.pump(2); do('S.UI_Update()'); audit("SterlingQuestFrame", "main/catchup all zones")
+do('S.CatchupStart("Brannoc Ashvale", "all"); S.UI_Tab("path"); S.UI_Update()'); audit("SterlingQuestFrame", "main/path all zones, busy")
+sim.pump(2); do('S.UI_Update()'); audit("SterlingQuestFrame", "main/path all zones")
+do('S.CatchupStart("Brannoc Ashvale", 500); S.UI_Update()')
 do('S.RecordStart("test"); S.UI_Update()'); audit("SterlingQuestFrame", "main/path recording")
 do('SterlingQuestDB.opts.expanded = false; S.UI_Update()'); audit("SterlingQuestFrame", "main/path small")
 do('S.RecordStop(); SterlingQuestSaveFrame:Hide(); S.UI_Update()'); audit("SterlingQuestFrame", "main/path small idle")
