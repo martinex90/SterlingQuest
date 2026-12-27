@@ -34,10 +34,12 @@ class Game:
         self.do('for k in pairs(QUESTIE_Q) do QUESTIE_Q[k] = nil end; DONE = {}; for k in pairs(QDONE or {}) do QDONE[k] = nil end')
         lst = lambda v: "{ " + ", ".join(map(str, v)) + " }" if v else "nil"
         for q, d in quests.items():
-            self.do('QUESTIE_Q[%d] = { name = "%s", zoneOrSort = %d, requiredLevel = %d, questLevel = %d, startedBy = { { %d } }, finishedBy = { { %d } }, preQuestSingle = %s, objective = %s }'
-                    % (q, d["name"], d.get("zone", HERE), d.get("req", 30), d.get("level", 36), d.get("giver", 10), d.get("ender", d.get("giver", 10)), lst(d.get("single")), d.get("objective") or "nil"))
+            self.do('QUESTIE_Q[%d] = { name = "%s", zoneOrSort = %d, requiredLevel = %d, questLevel = %d, startedBy = { { %d } }, finishedBy = { { %d } }, preQuestSingle = %s, objective = %s, mob = %s }'
+                    % (q, d["name"], d.get("zone", HERE), d.get("req", 30), d.get("level", 36), d.get("giver", 10), d.get("ender", d.get("giver", 10)), lst(d.get("single")), d.get("objective") or "nil", d.get("mob") or "nil"))
         self.do('''
 QUESTIE_N[13] = { name = "Dock Hand", spawns = { [33] = { { 27, 77 } } } }
+QUESTIE_N[14] = { name = "Drowned Mage", spawns = { [700] = { { -1, -1 } } } }
+QUESTIE_N[15] = { name = "Wanderer", spawns = { [700] = { { -1, -1 } }, [600] = { { 30, 30 } } } }
 ARROWS, REMOVED, INFIGHT = {}, 0, false
 TomTom = { AddWaypoint = function(_, m, x, y) ARROWS[#ARROWS + 1] = m; return {} end, RemoveWaypoint = function() REMOVED = REMOVED + 1 end }
 InCombatLockdown = function() return INFIGHT end
@@ -49,6 +51,10 @@ PM, PX, PY = %d, 50, 50
 C_Map.GetBestMapForUnit = function() return PM end
 C_Map.GetPlayerMapPosition = function() return CreateVector2D(PX / 100, PY / 100) end
 local DB = QuestieLoader:ImportModule("QuestieDB")
+-- 700 is a dungeon without a map; you go in at 80, 20 in Riverpaw Hollow
+QuestieLoader:ImportModule("ZoneDB").GetDungeonLocation = function(_, a) return a == 700 and { { 600, 80, 20 } } or nil end
+C_Map.GetAreaInfo = function(a) return a == 700 and "The Sunken Halls" or nil end
+IsInInstance = function() return INSIDE == true end
 local function open(id)
     local q = QUESTIE_Q[id]; if not q or q.requiredLevel > UnitLevel("player") then return false end
     for _, p in ipairs(q.preQuestSingle or {}) do if DONE[p] then return true end end
@@ -56,7 +62,7 @@ local function open(id)
 end
 DB.IsDoable = open
 DB.IsDoableVerbose = function(id, a) if open(id) then return "Available", true, 0 end return "Unavailable: Incomplete pre-quest", true, 7 end
-DB.GetQuest = function(id) local q = QUESTIE_Q[id]; return q and { ObjectiveData = q.objective and { { Type = "event", Text = "Do it", Coordinates = { [q.objective] = { { 50, 50 } } } } } or {} } or nil end
+DB.GetQuest = function(id) local q = QUESTIE_Q[id]; return q and { ObjectiveData = q.mob and { { Type = "monster", Id = q.mob } } or q.objective and { { Type = "event", Text = "Do it", Coordinates = { [q.objective] = { { 50, 50 } } } } } or {} } or nil end
 S.ReadCompleted = function() local t = {}; for k in pairs(DONE) do t[k] = true end return t end
 SterlingQuestDB.partners = { { name = "%s", on = true, k1 = "aa", k2 = "bb", class = "WARRIOR" } }
 SterlingQuestDB.opts.catchupOrder = "%s"
@@ -82,7 +88,7 @@ SterlingQuestDB.opts.catchupOrder = "%s"
     def spf(self): r = [str(v) for v in self.P.ev("SPF.log").values()]; self.P.lua("SPF.log = {}"); return r
     def events(self, ev="QUEST_LOG_UPDATE", *a): self.P.fire(ev, *a); self.P.fire("QUEST_LOG_UPDATE"); self.wait()
     def take(self, q, complete=False):
-        self.P.lua('local at; for i, e in ipairs(QLOG) do if e.id == %d then at = i end end; QLOG[at or #QLOG + 1] = { id = %d, title = "%s", complete = %s }' % (q, q, self.quests[q]["name"], "true" if complete else "nil")); self.events("QUEST_ACCEPTED", 1, q)
+        self.P.lua('local at; for i, e in ipairs(QLOG) do if e.id == %d then at = i end end; QLOG[at or #QLOG + 1] = { id = %d, title = "%s", c = %s }' % (q, q, self.quests[q]["name"], "true" if complete else "nil")); self.events("QUEST_ACCEPTED", 1, q)
     def turnin(self, q):
         self.done.add(q)
         self.P.lua('DONE[%d] = true; for i = #QLOG, 1, -1 do if QLOG[i].id == %d then table.remove(QLOG, i) end end; if QDONE then QDONE[%d] = true end' % (q, q, q))
@@ -120,7 +126,7 @@ check("a chain through two zones is one path", [q for k, q in g.steps() if k in 
 check("zone by zone, the near one before the far one", g.legs() == ["Riverglades", "Riverpaw Hollow", "Riverglades", "Stranglethorn Vale"], g.legs())
 check("no pick-up comes too early", g.early()[0] == [], g.steps())
 c = " ".join(g.chat())
-check("chat says how long and where it starts", "steps in 3 zones, shortest route, starting in Riverglades" in c, c)
+check("chat says how long and where it starts", "13 steps, 4 stops, shortest route, starting in Riverglades" in c, c)
 check("and how many quests stay out", "1 quest stays out" in c, c)
 check("it's saved as the path you're on", g.do('return SterlingQuestDB.catchup.zone') == "all" and "in all zones" in g.do('return S.catchupLabel'))
 check("no errors", g.P.errors() == 0)
@@ -180,6 +186,36 @@ g = Game({ 80: dict(name="Skipped by Him", zone=THERE, giver=12), 81: dict(name=
 g.start()
 check("a quest he skipped that you hold opens its follow-up", [q for k, q in g.steps() if k == "turnin"][-1] == 81 and g.early()[0] == [], g.steps())
 check("you do the objective while you're in that zone", g.legs() == ["Riverglades", "Riverpaw Hollow", "Riverglades"], (g.legs(), g.steps()))
+
+# ---- dungeons: Questie has no spots inside them, only the entrance
+D = { 90: dict(name="Mage Hunt", zone=700, mob=14), 91: dict(name="Halls and Back", zone=700, giver=13, mob=14), 92: dict(name="Plain", zone=THERE, giver=12), 93: dict(name="Sample", zone=700, objective=700) }
+g = Game(D, [90, 91, 92, 93]); g.start()
+stops = lambda: [(str(l.title), [(str(s.kind), int(s.qid)) for s in l.steps.values()]) for l in g.do('return S.legs').values()]
+at = lambda title: [i for i, (t, _) in enumerate(stops()) if t == title]
+check("a dungeon is a stop of its own", len(at("The Sunken Halls")) == 1 and set(stops()[at("The Sunken Halls")[0]][1]) == { ("do", 90), ("do", 91), ("do", 93) }, stops())
+check("you go in once, with every quest for it", at("The Sunken Halls")[0] > at("Stranglethorn Vale")[0], stops())
+s = g.do('for _, s in ipairs(S.steps) do if s.kind == "do" and s.qid == 90 then return s end end')
+check("the arrow points at the entrance", (int(s.map), s.x, s.y) == (1600, 80, 20) and s.place == "The Sunken Halls", (s.map, s.x, s.y, s.place))
+check("a dungeon quest nobody knows the spot of goes there too", ("do", 93) in stops()[at("The Sunken Halls")[0]][1])
+check("the zone list calls it the same", "The Sunken Halls" in [str(z.name) for z in g.do('return S.CatchupZones("%s")' % BRAN).values()])
+g = Game({ 90: D[90], 94: dict(name="Second Run", zone=700, single=[90], mob=14) }, [90, 94]); g.start()
+check("a quest that only opens after the dungeon doesn't keep you out of it", len(at("The Sunken Halls")) == 2 and g.early()[0] == [], stops())
+g = Game({ 95: dict(name="Outside Too", mob=15) }, [95]); g.start()
+check("a monster that's outside as well: outside", at("The Sunken Halls") == [] and at("Riverpaw Hollow") == [1], stops())
+g = Game({ 90: D[90] }, [90]); g.start(zone=700)
+s = g.do('for _, s in ipairs(S.steps) do if s.kind == "do" then return s end end'); check("the dungeon's own path has the entrance as well", s is not None and int(s.map) == 1600 and s.x == 80, s and s.map)
+g = Game({ 90: D[90] }, [90], spf=True); g.start(); g.spf(); g.P.lua('C_QuestLog.GetQuestObjectives = function() return { { text = "0/8 Drowned Mage slain", finished = false } } end'); g.take(90)
+c = " ".join(g.chat()); check("chat names the dungeon and where it is", "Do Mage Hunt" in c and "at The Sunken Halls, in Riverpaw Hollow, about" in c, c)
+g.do('QUESTIE_Q[90].finishedBy = { { 14 } }'); sp = g.do('return S.SpotText(S.QuestLocations(90).turnin)'); check("a quest giver inside a dungeon: its name and the entrance", str(sp).startswith("Drowned Mage, The Sunken Halls, entrance in ") and str(sp).endswith("(80, 20)"), sp)
+card = g.do('S.UI_Toggle(true); S.UI_Tab("path"); S.UI_Update(); return S.UI_Page("path").card.npc:GetText()')
+check("so does the Path card, with what's left to do", "The Sunken Halls|r, entrance in" in card and "0/8 Drowned Mage slain" in card, card)
+check("the way to the entrance", "go 1600 0.80 0.20" in g.spf())
+g.P.lua('INSIDE = true; PM = nil; C_QuestLog.GetQuestObjectives = function() return { { text = "8/8 Drowned Mage slain", finished = true } } end'); g.take(90, complete=True); check("done inside: the way out isn't asked for in there", not any(l.startswith("go") for l in g.spf()) and g.now() == ("turnin", 90), g.now())
+g.P.lua("INSIDE = false; PM = 1600"); g.P.fire("PLAYER_ENTERING_WORLD", False, False); g.wait(); log = g.spf(); check("but once you're out", any(l.startswith("go 1500") for l in log), log)
+
+# ---- a level that's only on paper
+g = Game({ 96: dict(name="Craftsman's Writ", req=10, level=60), 97: dict(name="Fits Far", zone=FAR, giver=13), 98: dict(name="Hard Here", level=44), 95: dict(name="Far Writ", zone=THERE, giver=12, req=10, level=60) }, [95, 96, 97, 98]); g.start()
+check("a writ (level 60, needs 10) isn't a hard quest, but no reason to travel first either", [q for k, q in g.steps() if k == "turnin"] == [96, 97, 95, 98], g.steps())
 
 # ---- the end of it
 g = Game({ 54: Q[54], 55: Q[55] }, [54, 55]); g.start(); g.chat()
@@ -259,7 +295,15 @@ g.do('local page = S.UI_Page("catchup"); page.zoneRows[1]:GetScript("OnClick")(p
 plan = lambda: [(str(r.text.GetText(r.text)), str(r.meta.GetText(r.meta)), str(r.lvl.GetText(r.lvl))) for r in g.do('return S.UI_Page("catchup").planRows').values() if r.IsShown(r)]
 check("picked: it says it's working on it", "Working out the path" in g.do('return S.UI_Page("catchup").planEmpty:GetText()'))
 g.wait(); p = plan()
-check("then the zones in path order, with steps and levels", len(p) == 4 and "Riverglades" in p[0][0] and "Stranglethorn Vale" in p[3][0] and "step" in p[0][1] and p[0][2] == "36", p)
+check("then the zones in path order, with steps and levels", [t[0].split("|r ")[1][:2] for t in p if ".  |c" in t[0]] == ["1.", "2.", "3.", "4."] and "Riverglades" in p[0][0] and "Stranglethorn Vale" in p[-1][0] and p[0][1:] == ("4 steps", "36"), p)
+check("the first stop shows its quests and what you do for them", "Chain One" in p[1][0] and p[1][1] == "pick up" and "Loner Here" in p[2][0] and p[2][1] == "pick up, do, turn in" and "Riverpaw Hollow" in p[3][0], p)
+click = lambda text: g.do('for _, r in ipairs(S.UI_Page("catchup").planRows) do if r:IsShown() and r.text:GetText():find("%s", 1, true) then r:GetScript("OnClick")(r) return true end end' % text)
+click("Riverpaw Hollow"); p = plan(); check("a click on a stop shows its quests", len(p) == 9 and "Chain One" in p[4][0] and p[4][1] == "turn in" and "Chain Two" in p[5][0], p)
+click("1.  "); click("Riverpaw Hollow"); check("another click hides them", len(plan()) == 4, plan())
+click("Stranglethorn Vale"); check("the last one too", len(plan()) == 5 and "Loner Far" in plan()[4][0], plan())
+click("Loner Far"); check("a click on a quest under a stop opens its details", g.do('return SterlingQuestDetails ~= nil and SterlingQuestDetails:IsShown() and SterlingQuestDetails.qid') == 55)
+g.do('SterlingQuestDetails:Hide()')
+check("the line above says what's in it", "6 quests to go" in g.do('return S.UI_Page("catchup").summary:GetText()') and "The path has 4 stops:" in g.do('return S.UI_Page("catchup").summary:GetText()'), g.do('return S.UI_Page("catchup").summary:GetText()'))
 check("looking at it starts nothing", g.steps() == [] and g.do('return S.catchupLabel') is None)
 check("Show on map is for one zone", not g.do('return S.UI_Page("catchup").map:IsEnabled()'))
 g.do('local page = S.UI_Page("catchup"); page.start:GetScript("OnClick")(page.start)')
@@ -277,7 +321,7 @@ for n in range(40):
     for q in range(200, 200 + random.randint(3, 25)):
         zone = random.choice([HERE, THERE, FAR]); who = { HERE: 10, THERE: 12, FAR: 13 }
         quests[q] = dict(name="Quest %d" % q, zone=zone, giver=who[zone], ender=who[random.choice([HERE, THERE, FAR])], level=random.choice([12, 36, 45]),
-                         single=[random.choice(list(quests))] if quests and random.random() < .5 else None, objective=random.choice([None, HERE, THERE, FAR]))
+                         single=[random.choice(list(quests))] if quests and random.random() < .5 else None, objective=random.choice([None, HERE, THERE, FAR, 700]))
     g = Game(quests, random.sample(list(quests), len(quests)), order=random.choice(["route", "theirs"]), spf=random.random() < .5)
     g.start(); bad += len(g.early()[0]); lost += len(quests) - len({ q for k, q in g.steps() if k in ("turnin", "deliver") }); errors += g.P.errors()
 check("40 random sets of chains: no pick-up too early", bad == 0, bad)

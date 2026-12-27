@@ -2704,6 +2704,9 @@ local function BuildCatchup(page)
 
     page.planRows = {}; page.offset = 0; page.PH = PH
 
+    -- All zones: the stops you've clicked open or shut
+    page.unfolded = {}
+
     -- A Catch-up row, made when first needed
     page.PlanRow = function(i)
         local row = page.planRows[i]
@@ -2772,6 +2775,7 @@ local function BuildCatchup(page)
             elseif pickup and pickup.kind == "item" then GameTooltip:AddDoubleLine("Starts from an item", pickup.name, .56, .6, .7, .9, .92, 1) end
 
             if item.turnin then GameTooltip:AddDoubleLine("Ends at", S.SpotText(item.turnin), .56, .6, .7, .9, .92, 1) end
+            if item.zone and page.zone == S.ALL_ZONES then GameTooltip:AddDoubleLine("Listed under", item.zone, .56, .6, .7, .9, .92, 1) end
             if item.why then GameTooltip:AddLine(item.why, .95, .77, .42, true) end
             if item.state == "locked" and item.afterId then
                 local sp = S.PrereqSpot and S.PrereqSpot(item.afterId)
@@ -2779,11 +2783,15 @@ local function BuildCatchup(page)
                 if sp then GameTooltip:AddDoubleLine("Prerequisite starts at", S.SpotText(sp), .56, .6, .7, .9, .92, 1) end
             end
 
-            GameTooltip:AddLine(S.PartnerLabel(S.catchupWho or "") .. ": " .. (item.theirs == "done" and "turned in" or "in their log"), .7, .74, .84)
+            if item.theirs then GameTooltip:AddLine(S.PartnerLabel(S.catchupWho or "") .. ": " .. (item.theirs == "done" and "turned in" or "in their log"), .7, .74, .84) end
+
             GameTooltip:Show()
         end)
 
         row:SetScript("OnLeave", function() GameTooltip:Hide(); S.ViewerLight(nil) end)
+
+        -- a click on a stop of the path through every zone shows its quests, or hides them again
+        row:HookScript("OnClick", function() if row.leg then page.unfolded[row.leg.key] = not row.leg.open; S.UI_Update() end end)
 
         page.planRows[i] = row
 
@@ -2949,7 +2957,10 @@ local function UpdateCatchup(page)
 
     page.zoneInfo = plan.zone
 
-    if plan.zone.key == S.ALL_ZONES then page.summary:SetText(("|cffd6dbe8All zones|r: one path through all of them.  %s%d to go in %d zones.|r"):format(S.TEXT_HEX, plan.total, plan.zones))
+    if plan.zone.key == S.ALL_ZONES then
+        local stops = plan.legs and #plan.legs or 0
+
+        page.summary:SetText(("|cffd6dbe8All zones|r: %d quest%s to go.%s"):format(plan.total, plan.total == 1 and "" or "s", stops > 0 and ("  " .. S.TEXT_HEX .. "The path has %d stop%s:|r"):format(stops, stops == 1 and "" or "s") or ""))
     else page.summary:SetText(("|cffd6dbe8%s|r: %s finished %d here, you finished %d.  " .. S.TEXT_HEX .. "%d to go.|r"):format(plan.zone.name, S.PartnerLabel(who), plan.theirs, plan.mine, plan.total)) end
 
     -- flat rows
@@ -2966,8 +2977,22 @@ local function UpdateCatchup(page)
         end
     end
 
-    -- all zones: the zones in the order the path takes them
-    for i, leg in ipairs(plan.legs or {}) do flat[#flat + 1] = { leg = leg, n = i } end
+    -- all zones: the stops in the order the path takes them, each with its quests when it's open (the first one is, to begin with)
+    local seen = {}
+
+    for i, leg in ipairs(plan.legs or {}) do
+        seen[leg.map] = (seen[leg.map] or 0) + 1
+
+        local stop = { key = leg.map .. ":" .. seen[leg.map] }
+
+        stop.open = page.unfolded[stop.key]
+
+        if stop.open == nil then stop.open = i == 1 end
+
+        flat[#flat + 1] = { leg = leg, n = i, stop = stop }
+
+        if stop.open then for _, quest in ipairs(leg.quests or {}) do flat[#flat + 1] = { it = quest.it, n = "", what = quest.what } end end
+    end
 
     local visible = math.floor((page.plan:GetHeight() or 200) / page.PH)
 
@@ -2982,7 +3007,7 @@ local function UpdateCatchup(page)
 
         r.it = row.it or row.chain
         r.chainRow = row.chain ~= nil
-        r.leg = row.leg
+        r.leg = row.stop
 
         r.hide:SetShown(row.header ~= nil and row.header.key == "other")
 
@@ -3002,10 +3027,10 @@ local function UpdateCatchup(page)
         elseif row.leg then
             local leg = row.leg
 
-            r.text:SetText("   " .. row.n .. ".  " .. GROUP_COLOR.ready .. leg.title .. "|r"); r.text:SetWidth(0); r.text:SetWidth(math.min(r.text:GetStringWidth() or 200, 215))
+            r.text:SetText(" |cff8a93a8" .. (row.stop.open and "-" or "+") .. "|r " .. row.n .. ".  |cfff3c56b" .. leg.title .. "|r"); r.text:SetWidth(0); r.text:SetWidth(math.min(r.text:GetStringWidth() or 200, 215))
             r.meta:SetText(("%d step%s"):format(#leg.steps, #leg.steps == 1 and "" or "s"))
             r.lvl:SetText(leg.low and (leg.low == leg.high and tostring(leg.low) or (leg.low .. "-" .. leg.high)) or "")
-            r.hl:SetAlpha(0)
+            r.hl:SetAlpha(1)
         else
             local item = row.it
             local color = GROUP_COLOR[item.state] or S.TEXT_HEX
@@ -3027,6 +3052,12 @@ local function UpdateCatchup(page)
             else meta = "|cff8a93a8" .. (item.why or "") .. "|r" end
             r.meta:SetText(meta); r.lvl:SetText(lvl)
             r.hl:SetAlpha(1)
+        end
+
+        -- a quest under its stop: what you do for it there
+        if row.what then
+            r.text:SetText("            " .. (GROUP_COLOR[S.log[row.it.qid] and "inlog" or row.it.state] or S.TEXT_HEX) .. row.it.name .. "|r")
+            r.text:SetWidth(0); r.text:SetWidth(math.min(r.text:GetStringWidth() or 200, 230)); r.meta:SetText(row.what)
         end
 
         r:Show()
@@ -4054,6 +4085,14 @@ local function UpdatePath(page)
 
         if step.npc and step.npc ~= "" then bits[#bits + 1] = step.npc end
         if step.kind == "objective" and step.quest then bits[#bits + 1] = step.quest end
+
+        -- what's left to do for the quest, from your log
+        if step.kind == "do" and S.log[step.qid] then
+            for _, objective in ipairs(S.ObjectiveList(step.qid, S.log[step.qid].index)) do
+                if objective.text and not objective.finished and objective.text ~= step.npc then bits[#bits + 1] = objective.text end
+            end
+        end
+
         if step.t then bits[#bits + 1] = "at " .. S.Clock(step.t) end
 
         card.npc:SetText(table.concat(bits, "  |cff55607a|||r  "))
@@ -4063,7 +4102,8 @@ local function UpdatePath(page)
         if step.map and step.kind ~= "dungeon" then
             local zone = S.MapName(step.map)
 
-            if here and here ~= step.map then zone = "|cfff3c56b" .. zone .. " (not here)|r" else zone = "|cff8ab8ff" .. zone .. "|r" end
+            if step.place then zone = "|cff8ab8ff" .. step.place .. "|r, entrance in " .. zone
+            elseif here and here ~= step.map then zone = "|cfff3c56b" .. zone .. " (not here)|r" else zone = "|cff8ab8ff" .. zone .. "|r" end
 
             local rest = card.npc:GetText() or ""
 
@@ -4169,8 +4209,8 @@ local function UpdatePath(page)
 
             row.cur:SetShown(idx == i)
 
-            local prevMap = (S.steps[idx - 1] or {}).map
-            local zoneTag = (nextStep.map and nextStep.kind ~= "dungeon" and nextStep.map ~= prevMap) and ("  |cff8ab8ff" .. S.MapName(nextStep.map) .. "|r") or ""
+            local before = S.steps[idx - 1] or {}
+            local zoneTag = (nextStep.map and nextStep.kind ~= "dungeon" and (nextStep.map ~= before.map or nextStep.place ~= before.place)) and ("  |cff8ab8ff" .. (nextStep.place or S.MapName(nextStep.map)) .. "|r") or ""
 
             row.text:SetText(StepText(nextStep) .. ((nextStep.kind == "objective" and nextStep.text and nextStep.quest) and ("  |cff8a93a8" .. nextStep.quest .. "|r") or "") .. (nextStep.npc and nextStep.npc ~= "" and ("  |cff8a93a8" .. nextStep.npc .. "|r") or "") .. zoneTag)
             row.time:SetText(isDone and ("|cff7ee2a2" .. S.Mark("good") .. "done|r") or (nextStep.t and S.Clock(nextStep.t) or ""))
