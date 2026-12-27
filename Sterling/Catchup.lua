@@ -81,7 +81,8 @@ local function uiMapFor(areaId)
 
     if not (zone and zone.GetUiMapIdByAreaId and areaId) then return nil end
 
-    local ok, v = pcall(zone.GetUiMapIdByAreaId, zone, areaId); if ok then return v end
+    -- 0 = an area Questie keeps off the map, like Deeprun Tram
+    local ok, v = pcall(zone.GetUiMapIdByAreaId, zone, areaId); if ok and v ~= 0 then return v end
 end
 
 -- The zone a sub-area belongs to, so caves and towns group with their zone
@@ -129,7 +130,40 @@ end
 
 S.CatchupAreaName = areaName
 
+-- What the zone list calls an area
+function S.CatchupZoneName(areaId) return mapName(uiMapFor(areaId)) or areaName(areaId) or ("Zone " .. areaId) end
+
 local function name(qid) return S.QuestName(qid) end
+
+-- The entrance of a dungeon, as { map =, x =, y =, dungeon = its area id }; nil when the area isn't one. Questie puts what's
+-- inside a dungeon at -1, -1.
+local function entrance(area)
+    local zone = mod("ZoneDB")
+
+    if not (area and zone and zone.GetDungeonLocation) then return nil end
+
+    area = parentZone(area)
+
+    local ok, doors = pcall(zone.GetDungeonLocation, zone, area)
+    local door = ok and type(doors) == "table" and doors[1]
+    local map = type(door) == "table" and door[2] and door[3] and uiMapFor(door[1])
+
+    return map and { map = map, x = door[2], y = door[3], dungeon = area } or nil
+end
+
+-- The entrance of the dungeon a list of spawns is in, for spawns without a spot on a world map. The lowest area id when
+-- there are more.
+local function inDungeon(spawns)
+    local best
+
+    for area, list in pairs(spawns) do
+        local door = type(area) == "number" and type(list) == "table" and #list > 0 and entrance(area)
+
+        if door and (not best or door.dungeon < best.dungeon) then best = door end
+    end
+
+    return best
+end
 
 -- Where a quest starts / ends: npc or object name plus one spawn (areaId, x, y)
 local function spot(by)
@@ -156,7 +190,12 @@ local function spot(by)
         end
     end
 
-    return { name = nm, area = area, x = x, y = y, map = uiMapFor(area) }
+    local map = uiMapFor(area)
+    local door = not map and type(spawns) == "table" and inDungeon(spawns)
+
+    if door then return { name = nm, area = door.dungeon, x = door.x, y = door.y, map = door.map, dungeon = door.dungeon } end
+
+    return { name = nm, area = area, x = x, y = y, map = map }
 end
 
 function S.PrereqSpot(qid) return spot(Q(qid, "startedBy")) end
@@ -278,7 +317,7 @@ function S.CatchupZones(partner)
 
         table.sort(list)
 
-        zones[#zones + 1] = { key = area, map = map, name = mapName(map) or areaName(area) or ("Zone " .. area), quests = list, count = #list }
+        zones[#zones + 1] = { key = area, map = map, name = S.CatchupZoneName(area), quests = list, count = #list }
     end
 
     table.sort(zones, function(a, b) return a.name < b.name end)
@@ -494,14 +533,14 @@ local function centroid(spawns, wantMap)
     local best
 
     for area, list in pairs(spawns) do
-        if type(list) == "table" and #list > 0 then
+        if type(list) == "table" and type(list[1]) == "table" and (list[1][1] or 0) > 0 then
             local map = uiMapFor(area)
 
             if not best or (map == wantMap and best.map ~= wantMap) then best = { area = area, list = list, map = map } end
         end
     end
 
-    if not best then return nil end
+    if not (best and best.map) then return inDungeon(spawns) end
 
     local sx, sy, n = 0, 0, 0
 
@@ -587,7 +626,7 @@ end
 
 -- Where to do it, and what the first objective says.
 local function objSpot(qid, wantMap)
-    local text
+    local text, inside
 
     for _, o in ipairs(objectiveData(qid)) do
         text = text or o.Text
@@ -602,9 +641,17 @@ local function objSpot(qid, wantMap)
         for _, candidate in ipairs(cands) do
             local c = centroid(candidate, wantMap)
 
-            if c then c.text = o.Text or text; return c end
+            if c then c.text = o.Text or text end
+            if c and not c.dungeon then return c end
+
+            inside = inside or c
         end
     end
+
+    -- only in a dungeon, or Questie doesn't know where and it's a dungeon's quest
+    inside = inside or entrance(zoneOf(qid))
+
+    if inside then inside.text = inside.text or text; return inside end
 
     return text and { text = text } or nil
 end
@@ -658,7 +705,7 @@ local function logItem(qid, wantMap, anywhere)
 
     local item = { qid = qid, name = name(qid), state = "inlog", giver = spot(Q(qid, "startedBy")), turnin = turnin }
 
-    if anywhere then item.qlevel = Q(qid, "questLevel") or 0; return item end
+    if anywhere then item.level, item.qlevel = Q(qid, "requiredLevel") or 0, Q(qid, "questLevel") or 0; return item end
     if entry.complete or not hasObjectives(qid, item) then return item end
 
     local objective = objSpot(qid, wantMap)
@@ -785,6 +832,7 @@ local function emitOne(leg, s)
     local step = { kind = s.kind, qid = item.qid, quest = item.name, npc = s.sp and s.sp.name or nil }
 
     if s.sp and s.sp.map and s.sp.x then step.map, step.x, step.y = s.sp.map, s.sp.x, s.sp.y end
+    if s.sp and s.sp.dungeon then step.place = S.CatchupZoneName(s.sp.dungeon) end
     if s.kind == "deliver" then
         step.npc = (s.sp and s.sp.name or "?") .. " >> " .. (s.after and s.after.name or "?")
 
@@ -1059,6 +1107,9 @@ local HARD = 5
 -- Quests this far under it don't make a zone worth the trip
 local EASY = 10
 
+-- A quest this far above the level it needs only has a level on paper: a crafting writ is level 60 and can be done at 10
+local ON_PAPER = 25
+
 -- The zones a trip is measured to at most, one a frame
 local MEASURED = 8
 
@@ -1162,6 +1213,14 @@ local function tripTime(from, to)
     return from.map == to.map and 0 or 300
 end
 
+-- A quest's level, or 0 when it says nothing about how hard it is. Second: is it only on paper?
+local function levelOf(item)
+    local level = item.qlevel or 0
+    local onPaper = level - (item.level or level) >= ON_PAPER
+
+    return onPaper and 0 or level, onPaper
+end
+
 -- Everything there is to do in every zone, kept until your quests or your partner's change. From a job only.
 -- nil when they changed meanwhile, false when there's nothing to read.
 local function gatherAll(partner)
@@ -1184,6 +1243,7 @@ local function gatherAll(partner)
         for _, item in ipairs(plan and plan.ordered or {}) do
             all.ordered[#all.ordered + 1] = item
             all.maps[item.qid], all.homes[item.qid] = zone.map, zone.map or -zone.key
+            item.zone = zone.name
         end
     end
 
@@ -1196,7 +1256,8 @@ local function gatherAll(partner)
         local home = (q.pick and q.pick.sp and q.pick.sp.map) or (q.turn.sp and q.turn.sp.map) or all.homes[q.it.qid] or 0
 
         for _, stop in ipairs({ q.pick or false, q.doit or false, q.turn }) do
-            if stop then stop.at = placeOf(stop.sp); stop.home = stop.at and stop.at.map or home end
+            -- a dungeon is a stop of its own, not part of the zone its entrance is in
+            if stop then stop.at = placeOf(stop.sp); stop.home = stop.sp and stop.sp.dungeon and -stop.sp.dungeon or stop.at and stop.at.map or home end
         end
     end
 
@@ -1270,7 +1331,7 @@ local function walkAll(all, here, first, going)
 
     -- Is this quest too hard for now? Not once all that's left is handing it in
     local function tooHard(q)
-        local level = q.it.qlevel or 0
+        local level = levelOf(q.it)
 
         return not everything and level >= myLevel + HARD and not (S.log[q.it.qid] and S.log[q.it.qid].complete)
     end
@@ -1297,10 +1358,37 @@ local function walkAll(all, here, first, going)
         return past(q.pick, on) and past(q.doit, on)
     end
 
+    -- Can this quest be picked up and got ready without going into that dungeon first?
+    local function outside(q, dungeon, depth)
+        for _, preQid in ipairs(q.needs) do
+            local pre = all.byQ[preQid]
+
+            if not done[pre.turn] then
+                if depth > 20 or closed[pre] or tooHard(pre) or pre.turn.home == dungeon or (pre.doit and not done[pre.doit] and pre.doit.home == dungeon) then return false end
+                if not outside(pre, dungeon, depth + 1) then return false end
+            end
+        end
+
+        return true
+    end
+
+    -- Is there still a quest for this dungeon to pick up elsewhere? Better to go in once, with all of them
+    local function waits(dungeon)
+        for _, stop in ipairs(lists[dungeon]) do
+            breathe()
+
+            local q = stop.q
+
+            if stop.kind == "do" and q.pick and not done[q.pick] and q.pick.home ~= dungeon and not tooHard(q) and outside(q, dungeon, 0) then return true end
+        end
+
+        return false
+    end
+
     -- The maps with something to do, best first: the shortest trip, with a small bonus for more steps there (tried on every
-    -- Alliance quest: the least travel in all). A map with only easy quests left counts for a tenth.
+    -- Alliance quest: the least travel in all). A map with only easy quests left, or crafting writs, counts for a tenth.
     local function choices()
-        local out = {}
+        local out, later = {}, {}
 
         for _, map in ipairs(maps) do
             breathe()
@@ -1309,9 +1397,9 @@ local function walkAll(all, here, first, going)
 
             for _, stop in ipairs(lists[map]) do
                 if not tooHard(stop.q) and open(stop, map) then
-                    local level = stop.q.it.qlevel or 0
+                    local level, onPaper = levelOf(stop.q.it)
 
-                    if level > 0 and level <= myLevel - EASY and not S.log[stop.q.it.qid] then easy = easy + 1 else count = count + 1 end
+                    if (onPaper or (level > 0 and level <= myLevel - EASY)) and not S.log[stop.q.it.qid] then easy = easy + 1 else count = count + 1 end
                     if open(stop) then
                         local away = apart(cur, stop.at)
 
@@ -1325,9 +1413,13 @@ local function walkAll(all, here, first, going)
                 local steps = count > 0 and count or easy
                 local rate = steps ^ .25 / (tripTime(cur, at) + 1) * (count > 0 and 1 or .1)
 
-                out[#out + 1] = { map = map, to = at, rate = map == first and math.huge or rate }
+                local list = map < 0 and map ~= first and waits(map) and later or out
+
+                list[#list + 1] = { map = map, to = at, rate = map == first and math.huge or rate }
             end
         end
+
+        if #out == 0 then out = later end
 
         table.sort(out, function(a, b)
             if a.rate ~= b.rate then return a.rate > b.rate end
@@ -1435,18 +1527,31 @@ local function measure(visit)
     return learned
 end
 
--- Path legs from visits, starting at the given one
+-- What you do for a quest at a stop, in the list
+local WHAT = { pickup = "pick up", ["do"] = "do", turnin = "turn in" }
+
+-- Path legs from visits, starting at the given one. leg.quests = the quests at that stop: { { it =, what = "pick up, do" } }
 local function legsFrom(visits, from)
     local legs = {}
 
     for i = from, #visits do
         local visit = visits[i]
-        local leg = { n = i, title = visit.map > 0 and S.MapName(visit.map) or areaName(-visit.map) or "Elsewhere", sub = "", time = "", steps = {}, map = visit.map }
+        local leg = { n = i, title = visit.map > 0 and S.MapName(visit.map) or visit.map < 0 and S.CatchupZoneName(-visit.map) or "Elsewhere", sub = "", time = "", steps = {}, map = visit.map }
+
+        local quests = {}
 
         emitAll(leg, visit.stops)
 
+        leg.quests = {}
+
         for _, stop in ipairs(visit.stops) do
-            local level = stop.it.qlevel or 0
+            local level = levelOf(stop.it)
+
+            local quest = quests[stop.it.qid]
+
+            if not quest then quest = { it = stop.it }; quests[stop.it.qid] = quest; leg.quests[#leg.quests + 1] = quest end
+
+            quest.what = (quest.what and quest.what .. ", " or "") .. WHAT[stop.kind]
 
             if level > 0 then leg.low, leg.high = math.min(leg.low or level, level), math.max(leg.high or level, level) end
         end
@@ -1584,7 +1689,7 @@ local function startAll(partner, quiet, keep, first)
 
         local left = #all.left
 
-        msg(("Catch-up path: %d steps in %d zones, %s, starting in %s."):format(count, all.zones, S.CatchupOrder() == "theirs" and "in " .. S.PartnerLabel(partner) .. "'s order" or "shortest route", legs[1].title)
+        msg(("Catch-up path: %d steps, %d stop%s, %s, starting in %s."):format(count, #legs, #legs == 1 and "" or "s", S.CatchupOrder() == "theirs" and "in " .. S.PartnerLabel(partner) .. "'s order" or "shortest route", legs[1].title)
             .. (left == 1 and " 1 quest stays out until you've done the one it needs." or left > 0 and (" %d quests stay out until you've done the ones they need."):format(left) or ""))
     end
 
@@ -1667,7 +1772,8 @@ local function tripChanged(changes)
     end
 end
 
--- Asks for the route. Not while it's already leading you somewhere else; after the fight when you're in one.
+-- Asks for the route. Not while it's already leading you somewhere else; after the fight, or outside again, when you're in a
+-- fight or a dungeon.
 local function askRoute()
     local api = travel()
 
@@ -1678,7 +1784,7 @@ local function askRoute()
     local ok, busy = pcall(api.Active)
 
     if ok and busy and not leading(api) then return end
-    if S.InCombat() then trip.waiting = true return end
+    if S.InCombat() or (IsInInstance and IsInInstance() == true) then trip.waiting = true return end
 
     if not listening and api.Subscribe then listening = pcall(api.Subscribe, function(changes) S.Safe("the trip to the next zone", tripChanged, changes) end) end
 
@@ -1689,8 +1795,12 @@ end
 
 local fight = CreateFrame("Frame")
 
+-- Asks for the route that had to wait
+local function askNow() if trip and trip.waiting and not onMap(trip.map) then S.Safe("the trip to the next zone", askRoute) end end
+
 fight:RegisterEvent("PLAYER_REGEN_ENABLED")
-fight:SetScript("OnEvent", function() if trip and trip.waiting and not onMap(trip.map) then S.Safe("the trip to the next zone", askRoute) end end)
+fight:RegisterEvent("PLAYER_ENTERING_WORLD")
+fight:SetScript("OnEvent", function(_, event) if event == "PLAYER_REGEN_ENABLED" then askNow() else C_Timer.After(3, askNow) end end)
 
 -- The path is at this step (nil = no path): starts the trip there when it's on another map, and ends one that's over
 function S.TripTo(step)
@@ -1730,7 +1840,7 @@ function S.TripText(step)
 
     if api and here then ok, seconds = pcall(api.Estimate, here.map, here.x / 100, here.y / 100, map, x / 100, y / 100) end
 
-    return ", in " .. S.MapName(map) .. ((ok and type(seconds) == "number") and (", about %d min away"):format(math.max(1, math.floor(seconds / 60 + .5))) or "")
+    return (step.place and ", at " .. step.place or "") .. ", in " .. S.MapName(map) .. ((ok and type(seconds) == "number") and (", about %d min away"):format(math.max(1, math.floor(seconds / 60 + .5))) or "")
 end
 
 -- Build a Path from the plan, in the chosen order.

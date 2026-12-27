@@ -58,6 +58,7 @@ do('S.UI_Tab("path"); S.UI_Update()'); audit("SterlingQuestFrame", "main/path st
 do('C_Map.GetBestMapForUnit = function() return 1500 end; S.UI_Tab("catchup"); local page = S.UI_Page("catchup"); page.zoneRows[1]:GetScript("OnClick")(page.zoneRows[1])')
 audit("SterlingQuestFrame", "main/catchup all zones, busy")
 sim.pump(2); do('S.UI_Update()'); audit("SterlingQuestFrame", "main/catchup all zones")
+do('local page = S.UI_Page("catchup"); for _, leg in ipairs(S.CatchupOverview("Brannoc Ashvale").legs) do page.unfolded[leg.map .. ":1"] = true end; S.UI_Update()'); audit("SterlingQuestFrame", "main/catchup all zones, unfolded")
 do('S.CatchupStart("Brannoc Ashvale", "all"); S.UI_Tab("path"); S.UI_Update()'); audit("SterlingQuestFrame", "main/path all zones, busy")
 sim.pump(2); do('S.UI_Update()'); audit("SterlingQuestFrame", "main/path all zones")
 do('S.CatchupStart("Brannoc Ashvale", 500); S.UI_Update()')
