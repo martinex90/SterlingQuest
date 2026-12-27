@@ -334,7 +334,11 @@ function CreateFrame(kind, name, parent, template)
 
     FRAMES[#FRAMES + 1] = f
 
-    if template == "UIPanelCloseButton" then f._w, f._h = 32, 32 end
+    if template == "UIPanelCloseButton" then
+        f._w, f._h = 32, 32
+        f._scripts.OnClick = function() if not INCOMBAT and parent then parent:Hide() end end   -- HideUIPanel: blocked for addons in combat
+    end
+
     if template and template:find("UICheckButtonTemplate") then f._w, f._h = 32, 32 end
     if template == "UIPanelButtonTemplate" then f._w, f._h = 40, 22 end
     if template == "InputBoxTemplate" then f._h = 20 end
