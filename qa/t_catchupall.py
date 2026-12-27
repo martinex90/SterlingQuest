@@ -73,11 +73,15 @@ SterlingQuestDB.opts.catchupOrder = "%s"
                 % (BRAN, ", ".join("[%d] = true" % q for q in bran), rank, len(bran), BRAN))
         self.done = set(done); self.wait(); self.P.chat(); self.P.lua("SPF = rawget(_G, \"SPF\") or {}; SPF.log = {}")
 
+    # one more partner: the quests they finished, and the ones in their log
+    def partner(self, name, quests, cls="MAGE", held=()):
+        self.do('table.insert(SterlingQuestDB.partners, { name = "%s", on = true, k1 = "aa", k2 = "bb", class = "%s" }); S.snaps["%s"] = { log = { %s }, completed = { %s }, seq = 5, at = time() - 50, level = 39, source = "live", name = "%s" }; S.Refresh()'
+                % (name, cls, name, ", ".join('[%d] = { title = "%s" }' % (q, self.quests[q]["name"]) for q in held), ", ".join("[%d] = true" % q for q in quests), name))
     def do(self, code): return self.P.L.eval("function(S) " + code + " end")(self.P.S)
     def wait(self, frames=400): 
         for _ in range(frames): self.P.L.globals().ADVANCE(.02)
-    def start(self, zone='"all"', wait=True):
-        r = self.do('return S.CatchupStart("%s", %s)' % (BRAN, zone))
+    def start(self, zone='"all"', wait=True, who=BRAN):
+        r = self.do('return S.CatchupStart("%s", %s)' % (who, zone))
         if wait: self.wait()
         return r
     def steps(self): return [(str(s.kind), int(s.qid)) for s in self.do('return S.steps').values()]
@@ -309,6 +313,84 @@ g.wait(); check("and then has the first step", "Loner Here" in g.do('return S.UI
 g.at(THERE); g.do('S.UI_Tab("catchup"); S.UI_Update()'); check("on that path the tab opens on All zones, wherever you are", g.do('return S.UI_Page("catchup").zone') == "all" and g.do('return S.UI_Page("catchup").start:GetText()') == "Restart")
 g = Game({ 54: Q[54] }, [54]); g.do('S.UI_Toggle(true); S.UI_Tab("catchup"); S.UI_Update()'); check("one zone only: no All zones row", rows() == ["Riverglades"], rows())
 check("no errors on the tab", g.P.errors() == 0)
+
+# ---- several partners at once
+YSO, BREG = "Ysolde Fen", "Bregan Holt"
+P = { 100: dict(name="Both Did"), 101: dict(name="Only Bran"), 102: dict(name="Only Ysolde"), 103: dict(name="Ysolde There", zone=THERE, giver=12), 104: dict(name="Holds It") }
+g = Game(P, [100, 101], order="theirs"); g.partner(YSO, [100, 102, 103], held=[104])
+both = str(g.do('return S.CatchupJoin({ "%s", "%s" })' % (YSO, BRAN)))
+zones = lambda who: { str(z.name): sorted(z.quests.values()) for z in g.do('return S.CatchupZones("%s")' % who).values() }
+check("one name for both, the same whoever is ticked first", both == BRAN + "+" + YSO == g.do('return S.CatchupJoin({ "%s", "%s" })' % (BRAN, YSO)), both)
+check("their quests in one list, each of them once", zones(both) == { "Riverglades": [100, 101, 102], "Riverpaw Hollow": [103] }, zones(both))
+check("a partner alone keeps their own", zones(BRAN) == { "Riverglades": [100, 101] } and zones(YSO) == { "Riverglades": [100, 102], "Riverpaw Hollow": [103] })
+g.do('SterlingQuestDB.opts.catchupLog = true'); check("what one of them only holds comes along when you ask for that", 104 in zones(both)["Riverglades"]); g.do('SterlingQuestDB.opts.catchupLog = nil')
+who = lambda q: [(str(d.name), str(d.how)) for d in g.do('return S.CatchupDoers("%s", %d)' % (both, q)).values()]
+check("who did it", who(100) == [(BRAN, "done"), (YSO, "done")] and who(102) == [(YSO, "done")] and who(104) == [(YSO, "log")])
+g.start(who=both); c = " ".join(g.chat())
+check("one path for all of them", { q for _, q in g.steps() } == { 100, 101, 102, 103 } and "in all zones" in g.do('return S.catchupLabel') and "2 partners" in g.do('return S.catchupLabel'), g.steps())
+check("in the shortest order, also when one partner's order is chosen", "shortest route" in c and "send the order" not in c and g.do('return S.CatchupOrder("%s")' % both) == "route" and g.do('return S.CatchupOrder("%s")' % BRAN) == "theirs", c)
+g.do('S.snaps["%s"].completed[104] = true; S.snaps["%s"].seq = 6' % (YSO, YSO)); check("a quest one of them hands in shows up", 104 in zones(both)["Riverglades"])
+g.do('S.catchupLabel = nil; S.CatchupRestore()'); g.wait(); check("the path is there again after a /reload", g.do('return SterlingQuestDB.catchup.who') == both and len(g.legs()) == 2, g.legs())
+g.do('S.CatchupStart("%s", 500)' % both); check("one zone works too", { q for _, q in g.steps() } == { 100, 101, 102, 104 } and "2 partners in Riverglades" in g.do('return S.catchupLabel'), g.steps())
+g.do('S.RemovePartner = S.RemovePartner; S.snaps["%s"] = nil' % YSO); check("one of them removed: the other one's quests", zones(both) == zones(BRAN) and g.do('return S.CatchupLabel("%s")' % both) == g.do('return S.PartnerLabel("%s")' % BRAN), zones(both))
+check("no errors with several partners", g.P.errors() == 0)
+
+# the tab: tick boxes, initials, who did what
+g = Game(P, [100, 101], order="theirs"); g.partner(YSO, [100, 102, 103], held=[104]); g.partner(BREG, [100, 103], cls="WARRIOR")
+g.P.lua('RAID_CLASS_COLORS = { WARRIOR = { r = .78, g = .61, b = .43 }, MAGE = { r = .25, g = .78, b = .92 } }; C_ClassColor = false')
+g.do('S.UI_Toggle(true); S.UI_Tab("catchup"); S.UI_Update()'); g.wait()
+menu = lambda: [(str(r.text.GetText(r.text)), bool(r.box.IsShown(r.box)), bool(r.check.IsShown(r.check))) for r in g.do('return SterlingQuestMenu1.rows').values() if r.IsShown(r)] if g.do('return SterlingQuestMenu1 ~= nil and SterlingQuestMenu1:IsShown()') else None
+tick = lambda name: (g.do('for _, r in ipairs(SterlingQuestMenu1.rows) do if r:IsShown() and r.text:GetText():find("%s", 1, true) then r:GetScript("OnClick")(r) return end end' % name), g.wait())
+press = lambda what: g.do('local b = S.UI_Page("catchup").%s; b:GetScript("OnClick")(b)' % what)
+by = lambda: { str(r.it.name): [str(m.GetText(m) or "") for m in r.by.values()] for r in g.do('return S.UI_Page("catchup").planRows').values() if r.IsShown(r) and r.it and r.by }
+hdr = lambda: bool(g.do('return S.UI_Page("catchup").hdrWho:IsShown()'))
+press("who"); m = menu(); check("every partner has a box, the first one is ticked", len(m) == 3 and all(b for _, b, _ in m) and [t for _, _, t in m] == [True, False, False], m)
+check("with one partner there's no Who column", not hdr() and all(not any(v) for v in by().values()), by())
+tick("Ysolde"); m = menu(); check("a tick adds one and the menu stays open", m is not None and [t for _, _, t in m] == [True, True, False] and g.do('return S.catchupWho') == both, m)
+b = by(); clean = lambda v: [t.split("|r")[0][-1:] if t else "" for t in v]
+check("initials say who did it, each in a place of its own", hdr() and clean(b["Both Did"][:2]) == ["B", "Y"] and clean(b["Only Bran"][:2]) == ["B", ""] and clean(b["Only Ysolde"][:2]) == ["", "Y"], b)
+check("in their class colours", b["Both Did"][:2] == ["|cffc79c6eB|r", "|cff40c7ebY|r"], b["Both Did"])
+check("the line above speaks of all of them", "they finished 3 here" in g.do('return S.UI_Page("catchup").summary:GetText()'), g.do('return S.UI_Page("catchup").summary:GetText()'))
+check("the button says how many", g.do('return S.UI_Page("catchup").who.text:GetText()') == "2 partners")
+g.P.lua('TIPS = {}; hooksecurefunc = hooksecurefunc or function() end; local add = GameTooltip.AddLine; GameTooltip.AddLine = function(self, t, ...) TIPS[#TIPS + 1] = tostring(t); return add(self, t, ...) end')
+g.do('for _, r in ipairs(S.UI_Page("catchup").planRows) do if r:IsShown() and r.it and r.it.qid == 100 then r:GetScript("OnEnter")(r) end end')
+tips = [str(t) for t in g.P.ev("TIPS").values()]; check("the tooltip has their names", sum("turned in" in t for t in tips) == 2 and any("Ysolde" in t for t in tips), tips)
+tick("Bregan"); b = by(); two = [t.split("|r")[0][10:] for t in b["Both Did"]]
+check("two names with the same first letter get the next one that differs", sorted(two) == ["Ba", "Be", "Y"], two)
+press("order"); m = menu(); check("their order can't be chosen for several", "one partner at a time" in m[1][0] and g.do('return S.UI_Page("catchup").order.text:GetText()') == "Shortest", m)
+press("who"); tick("Bran"); tick("Bregan"); check("a tick off takes one away", g.do('return S.catchupWho') == YSO and not hdr() and set(by()) == { "Both Did", "Only Ysolde" }, by())
+tick("Ysolde"); check("the last one stays ticked", g.do('return S.catchupWho') == YSO)
+tick("Bran"); g.do('S.catchupWho = nil; S.UI_Update()'); check("the ticks are kept for next time", g.do('return S.catchupWho') == both)
+g.do('local page = S.UI_Page("catchup"); page.zoneRows[1]:GetScript("OnClick")(page.zoneRows[1])'); g.wait(); p = plan()
+check("All zones: one path, with who did what under each stop", len(g.do('return S.CatchupOverview("%s").legs' % both)) == 2 and clean(by()["Both Did"][:2]) == ["B", "Y"], p)
+tick("Bregan"); check("another tick works it out again", "3 partners" == g.do('return S.UI_Page("catchup").who.text:GetText()') and len(plan()) > 0, plan())
+press("start"); g.wait(); check("Start path follows them all", g.do('return SterlingQuestDB.catchup.who').count("+") == 2 and { q for _, q in g.steps() } == { 100, 101, 102, 103 }, g.steps())
+g.do('S.UI_Tab("catchup"); S.UI_Update()'); check("and the button says Restart", g.do('return S.UI_Page("catchup").start:GetText()') == "Restart")
+for i in range(3): g.partner("Extra%s Person" % "abc"[i], [100, 101] if i else [101])
+for i in range(3): press("who"); tick("Extra" + "abc"[i])
+b = by(); check("more than four: how many of them", b["Both Did"][0] == "5/6" and b["Only Bran"][0] == "4/6", b)
+g.do('S.UI_Toggle(false); S.CatchupPick("%s"); S.CatchupPick(S.CatchupJoin({ "%s", "%s", "Extraa Person" }))' % (BRAN, BRAN, YSO))
+check("no errors on the tab with several", g.P.errors() == 0)
+
+# a tick while the first list is still being worked out: the new one comes, not the old one
+g = Game({ q: dict(name="Many %d" % q, zone=random.Random(q).choice([HERE, THERE, FAR]), giver=10) for q in range(300, 420) }, range(300, 400)); g.partner(YSO, range(350, 420))
+g.do('S.UI_Toggle(true); S.UI_Tab("catchup"); S.UI_Page("catchup").zone = "all"; S.UI_Update()'); g.wait(5)
+g.do('S.CatchupPick("%s"); S.UI_Update()' % both); g.wait(5); g.do('S.CatchupPick("%s"); S.UI_Update()' % BRAN); g.wait(5); g.do('S.CatchupPick("%s"); S.UI_Update()' % both)
+g.wait(3000); legs = g.do('return S.CatchupOverview("%s").legs' % both)
+check("ticks while it's working: the list for the last ones", legs is not None and len({ int(q.it.qid) for l in legs.values() for q in l.quests.values() }) == 120 and "120 quests" in g.do('return S.UI_Page("catchup").summary:GetText()'), g.do('return S.UI_Page("catchup").summary:GetText()'))
+check("no errors", g.P.errors() == 0)
+
+# for any two partners: the same path as for one who did it all
+random.seed(5); other = 0
+for n in range(12):
+    quests = {}
+    for q in range(200, 200 + random.randint(4, 20)):
+        zone = random.choice([HERE, THERE, FAR]); who = { HERE: 10, THERE: 12, FAR: 13 }
+        quests[q] = dict(name="Quest %d" % q, zone=zone, giver=who[zone], single=[random.choice(list(quests))] if quests and random.random() < .4 else None, objective=random.choice([None, HERE, THERE, FAR, 700]))
+    one, two = random.sample(list(quests), len(quests) // 2), random.sample(list(quests), len(quests) // 2)
+    g = Game(quests, one); g.partner(YSO, two); g.start(who=both); pair = g.steps()
+    g = Game(quests, sorted(set(one) | set(two))); g.start(); other += pair != g.steps()
+check("the path for two is the one for a partner who did both their quests", other == 0, other)
 
 # ---- random chains over three zones, both orders: never a pick-up too early, never one left out that could be done
 random.seed(11)
