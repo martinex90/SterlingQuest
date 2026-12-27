@@ -276,6 +276,7 @@ local function Dropdown(parent, w, textFn, itemsFn)
 
     button:SetScript("OnEnter", function(self) if self:IsEnabled() and self.SetBackdropBorderColor then self:SetBackdropBorderColor(S.AR, S.AG, S.AB, 1) end end)
     button:SetScript("OnLeave", idle)
+
     button:SetScript("OnClick", function(self)
         local items = itemsFn() or {}
 
@@ -1447,7 +1448,7 @@ function S.UI_PartnerMenu(name)
         } },
         { text = "Offline sync...", func = function() S.UI_Offline(name) end },
         { text = "Compare", disabled = S.snaps[name] == nil, func = function() S.UI_Compare(name) end },
-        { text = "Catch up to them", disabled = S.snaps[name] == nil or not S.Opt("catchupTab", true), func = function() S.catchupWho = name; S.UI_Tab("catchup") end },
+        { text = "Catch up to them", disabled = S.snaps[name] == nil or not S.Opt("catchupTab", true), func = function() S.CatchupPick(name); S.UI_Tab("catchup") end },
         { text = "Quest sharing...", disabled = not inGrp, func = function() if S.UI_ShareWindow then S.UI_ShareWindow(name) end end },
         { text = "Show detailed info", func = function() S.UI_PartnerInfo(name) end },
         { text = "Show in tooltips and log", checked = partner and S.PartnerShown(partner), func = function() if partner then partner.show = (partner.show == false) and true or false; if S.UpdateQuestLogStatus then pcall(S.UpdateQuestLogStatus) end; S.UI_Update() end end },
@@ -2613,17 +2614,36 @@ local function BuildCatchup(page)
     local y = 0
 
     page.whoLabel = page:CreateFontString(nil, "OVERLAY", S.FONT_SMALL); page.whoLabel:SetPoint("TOPLEFT", 4, y - 5); page.whoLabel:SetText("Catch up to"); page.whoLabel:SetTextColor(S.LabelColor())
-    page.who = Dropdown(page, 112, function() return S.catchupWho and S.PartnerLabel(S.catchupWho) or "pick someone" end, function()
-        local items = {}
 
+    -- Ticks a partner or takes the tick off; somebody stays ticked
+    local function tick(name)
+        local names, had = {}, false
+
+        for _, one in ipairs(S.CatchupMembers(S.catchupWho)) do if one == name then had = true else names[#names + 1] = one end end
+
+        if not had then names[#names + 1] = name end
+        if #names > 0 then S.CatchupPick(S.CatchupJoin(names)); page.offset = 0; page.unfolded = {} end
+
+        S.UI_Update()
+    end
+
+    -- The menu: a box for every partner whose quests are here
+    local function partnerItems()
+        local items, ticked = {}, {}
+
+        for _, one in ipairs(S.CatchupMembers(S.catchupWho)) do ticked[one] = true end
         for _, partner in ipairs(S.Partners()) do
-            if S.snaps[partner.name] then items[#items + 1] = { text = S.PartnerLabel(partner.name), checked = S.catchupWho == partner.name, func = function() S.catchupWho = partner.name; page.zone = nil; page.follow = true; page.manual = nil; S.UI_Update() end } end
+            local name = partner.name
+
+            if S.snaps[name] then items[#items + 1] = { text = S.InClassColor(name, S.PartnerLabel(name)), box = true, checked = ticked[name] == true, stay = partnerItems, func = function() tick(name) end } end
         end
 
         if #items == 0 then items[1] = { text = "Nobody synced yet", disabled = true } end
 
         return items
-    end)
+    end
+
+    page.who = Dropdown(page, 112, function() return S.catchupWho and S.CatchupLabel(S.catchupWho) or "pick someone" end, partnerItems)
 
     page.who:SetPoint("LEFT", page.whoLabel, "RIGHT", 6, 0)
 
@@ -2687,6 +2707,11 @@ local function BuildCatchup(page)
     local h1 = page.hdr:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall"); h1:SetPoint("LEFT", 4, 0); h1:SetText("Quest"); h1:SetTextColor(S.Accent())
     local h3 = page.hdr:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall"); h3:SetPoint("RIGHT", -14, 0); h3:SetWidth(34); h3:SetJustifyH("RIGHT"); h3:SetText("Lvl"); h3:SetTextColor(S.Accent())
     local h2 = page.hdr:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall"); h2:SetPoint("RIGHT", h3, "LEFT", -8, 0); h2:SetText("Details"); h2:SetTextColor(S.Accent())
+
+    page.hdrDetails, page.hdrLvl = h2, h3
+
+    -- with several partners: who of them did the quest, each in a place of its own
+    page.hdrWho = page.hdr:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall"); page.hdrWho:SetPoint("RIGHT", h3, "LEFT", -8, 0); page.hdrWho:SetText("Who"); page.hdrWho:SetTextColor(S.Accent()); page.hdrWho:Hide()
 
     page.hdrLine = page.hdr:CreateTexture(nil, "ARTWORK"); page.hdrLine:SetPoint("BOTTOMLEFT", 2, -1); page.hdrLine:SetPoint("BOTTOMRIGHT", -12, -1); page.hdrLine:SetHeight(1); page.hdrLine:SetColorTexture(S.AR, S.AG, S.AB, .35)
 
@@ -2783,7 +2808,7 @@ local function BuildCatchup(page)
                 if sp then GameTooltip:AddDoubleLine("Prerequisite starts at", S.SpotText(sp), .56, .6, .7, .9, .92, 1) end
             end
 
-            if item.theirs then GameTooltip:AddLine(S.PartnerLabel(S.catchupWho or "") .. ": " .. (item.theirs == "done" and "turned in" or "in their log"), .7, .74, .84) end
+            for _, by in ipairs(S.CatchupDoers(S.catchupWho, item.qid)) do GameTooltip:AddLine(S.InClassColor(by.name, S.PartnerLabel(by.name)) .. ": " .. (by.how == "done" and "turned in" or "in their log"), .7, .74, .84) end
 
             GameTooltip:Show()
         end)
@@ -2812,12 +2837,14 @@ local function BuildCatchup(page)
     page.stop = Button(page, "Stop", 48); page.stop:SetPoint("LEFT", page.map, "RIGHT", 4, 0)
 
     -- path order: the order your partner did them, or the shortest walk
-    page.order = Dropdown(page, 92, function() return S.CatchupOrder() == "theirs" and "Their order" or "Shortest" end, function()
+    page.order = Dropdown(page, 92, function() return S.CatchupOrder(S.catchupWho) == "theirs" and "Their order" or "Shortest" end, function()
+        local many = #S.CatchupMembers(S.catchupWho) > 1
+
         local function pick(v) SterlingQuestDB.opts.catchupOrder = v; page.order:Refresh(); if S.catchupLabel and SterlingQuestDB.catchup then local catchup = SterlingQuestDB.catchup; S.CatchupStart(catchup.who, catchup.zone) end; S.UI_Update() end
 
         return { { text = "Path order", isTitle = true },
-                 { text = "Their order (how " .. (S.catchupWho and S.PartnerLabel(S.catchupWho) or "they") .. " did it)", checked = S.CatchupOrder() == "theirs", func = function() pick("theirs") end },
-                 { text = "Shortest route", checked = S.CatchupOrder() ~= "theirs", func = function() pick("route") end } }
+                 { text = many and "Their order (one partner at a time)" or "Their order (how " .. (S.catchupWho and S.PartnerLabel(S.catchupWho) or "they") .. " did it)", disabled = many, checked = S.CatchupOrder(S.catchupWho) == "theirs", func = function() pick("theirs") end },
+                 { text = "Shortest route", checked = S.CatchupOrder(S.catchupWho) ~= "theirs", func = function() pick("route") end } }
     end)
 
     page.order:SetPoint("BOTTOMRIGHT", 0, 0); page.order:SetHeight(21)   -- same height as the buttons it shares the row with
@@ -2828,20 +2855,100 @@ end
 
 local GROUP_COLOR = { ready = "|cff7ee2a2", inlog = "|cff8ab8ff", locked = "|cfff3c56b", level = "|cffff9b92", other = "|cff8a93a8" }
 
+-- Partners shown one by one in the Who column; with more of them it's a count
+local WHO_MOST = 4
+
+-- Text in a partner's class colour
+function S.InClassColor(name, text)
+    local partner = S.FindPartner(name)
+
+    if not (partner and partner.class) then return text end
+
+    local r, g, b = S.ClassRGB(partner.class)
+
+    return ("|cff%02x%02x%02x%s|r"):format(math.floor(r * 255 + .5), math.floor(g * 255 + .5), math.floor(b * 255 + .5), text)
+end
+
+-- Makes room for the Who column when several partners are ticked, else hides it. Returns { names =, initials =, slot = the
+-- width for one, width = of all }, or nil with one partner.
+local function whoColumn(page)
+    local names = S.CatchupMembers(S.catchupWho)
+    local who = #names > 1 and { names = names, initials = S.CatchupInitials(S.catchupWho), slot = 0, width = 0 } or nil
+
+    page.hdrWho:SetShown(who ~= nil)
+
+    if who then
+        local measure = page.whoMeasure or page:CreateFontString(nil, "OVERLAY", S.FONT_SMALL)
+
+        page.whoMeasure = measure
+
+        measure:Hide()
+
+        for _, text in ipairs(#names > WHO_MOST and { #names .. "/" .. #names } or names) do
+            measure:SetText(who.initials[text] or text)
+
+            who.slot = math.max(who.slot, math.ceil(measure:GetStringWidth()) + 3)
+        end
+
+        who.width = math.max(math.ceil(page.hdrWho:GetStringWidth()), who.slot * (#names > WHO_MOST and 1 or #names)) + 8
+    end
+
+    page.hdrDetails:SetPoint("RIGHT", page.hdrLvl, "LEFT", -8 - (who and who.width or 0), 0)
+
+    return who
+end
+
+-- Fills a row's Who column: the initials of the partners who did the quest, each in its own place
+local function fillWho(page, r, who, item)
+    r.by = r.by or {}
+
+    for i = 1, WHO_MOST do if r.by[i] then r.by[i]:SetText("") end end
+
+    r.meta:SetPoint("RIGHT", r.lvl, "LEFT", -8 - (who and who.width or 0), 0)
+
+    if not who or not item then return end
+
+    -- the quest's name leaves the details some room
+    r.text:SetWidth(math.min(r.text:GetWidth(), page.plan:GetWidth() - 128 - who.width))
+
+    local doers, did = S.CatchupDoers(S.catchupWho, item.qid), {}
+
+    for _, by in ipairs(doers) do did[by.name] = by.how == "done" or S.Opt("catchupLog", false) end
+
+    local texts, count = {}, 0
+
+    for i, name in ipairs(who.names) do
+        texts[i] = did[name] and S.InClassColor(name, who.initials[name]) or ""
+
+        if did[name] then count = count + 1 end
+    end
+
+    if #who.names > WHO_MOST then texts = { count > 0 and count .. "/" .. #who.names or "" } end
+
+    for i, text in ipairs(texts) do
+        local mark = r.by[i]
+
+        if not mark then mark = r:CreateFontString(nil, "OVERLAY", S.FONT_SMALL); mark:SetJustifyH("CENTER"); mark:SetWordWrap(false); mark:SetTextColor(.7, .74, .84); r.by[i] = mark end
+
+        mark:SetPoint("RIGHT", r.lvl, "LEFT", -8 - (#texts - i) * who.slot, 0); mark:SetWidth(who.slot); mark:SetText(text)
+    end
+end
+
 -- Fills the Catch-up tab
 local function UpdateCatchup(page)
     fitWindow(); main.right:SetText("")
 
-    -- partner
-    if not S.catchupWho or not S.snaps[S.catchupWho] then
-        S.catchupWho = nil
+    -- the partners you ticked, else the ones from last time, else the first one
+    S.catchupWho = S.CatchupJoin(S.CatchupMembers(S.catchupWho)) or S.CatchupJoin(S.CatchupMembers(SterlingQuestDB.catchupWho))
 
+    if not S.catchupWho then
         for _, partner in ipairs(S.Partners()) do if S.snaps[partner.name] and not S.catchupWho then S.catchupWho = partner.name end end
     end
 
     local who = S.catchupWho
+    local column = whoColumn(page)
 
-    page.who:Refresh()
+    page.who:Refresh(); page.order:Refresh()
     page.searchHint:SetShown(page.search:GetText() == "" and not page.search:HasFocus())
 
     for _, r in ipairs(page.zoneRows) do r:Hide() end
@@ -2917,7 +3024,7 @@ local function UpdateCatchup(page)
     page.zoneOffset = math.max(0, math.min(page.zoneOffset or 0, math.max(0, #shown - page.zoneVisible)))
 
     if #shown == 0 then
-        page.zoneEmpty:SetText(#zones == 0 and ("You're caught up with " .. S.PartnerLabel(who) .. " everywhere.") or "No zone matches that."); page.zoneEmpty:Show()
+        page.zoneEmpty:SetText(#zones == 0 and ("You're caught up with " .. (column and "your " or "") .. S.CatchupLabel(who) .. " everywhere.") or "No zone matches that."); page.zoneEmpty:Show()
     else page.zoneEmpty:Hide() end
     local have = false
 
@@ -2961,7 +3068,7 @@ local function UpdateCatchup(page)
         local stops = plan.legs and #plan.legs or 0
 
         page.summary:SetText(("|cffd6dbe8All zones|r: %d quest%s to go.%s"):format(plan.total, plan.total == 1 and "" or "s", stops > 0 and ("  " .. S.TEXT_HEX .. "The path has %d stop%s:|r"):format(stops, stops == 1 and "" or "s") or ""))
-    else page.summary:SetText(("|cffd6dbe8%s|r: %s finished %d here, you finished %d.  " .. S.TEXT_HEX .. "%d to go.|r"):format(plan.zone.name, S.PartnerLabel(who), plan.theirs, plan.mine, plan.total)) end
+    else page.summary:SetText(("|cffd6dbe8%s|r: %s finished %d here, you finished %d.  " .. S.TEXT_HEX .. "%d to go.|r"):format(plan.zone.name, column and "they" or S.PartnerLabel(who), plan.theirs, plan.mine, plan.total)) end
 
     -- flat rows
     local flat = {}
@@ -3059,6 +3166,8 @@ local function UpdateCatchup(page)
             r.text:SetText("            " .. (GROUP_COLOR[S.log[row.it.qid] and "inlog" or row.it.state] or S.TEXT_HEX) .. row.it.name .. "|r")
             r.text:SetWidth(0); r.text:SetWidth(math.min(r.text:GetStringWidth() or 200, 230)); r.meta:SetText(row.what)
         end
+
+        fillWho(page, r, column, row.it)
 
         r:Show()
     end
@@ -3161,7 +3270,7 @@ local function listMapContent(tag)
 
         if not plan then return nil end
 
-        title, places, map = "Catch up to " .. S.PartnerLabel(tag.who) .. ": " .. plan.zone.name, listPlaces(plan), plan.zone.map
+        title, places, map = "Catch up to " .. S.CatchupLabel(tag.who) .. ": " .. plan.zone.name, listPlaces(plan), plan.zone.map
     end
 
     -- open on the first zone that has something, the list's own zone if it does (its places come first)
@@ -3301,13 +3410,10 @@ function S.UI_QuestDetails(qid, item)
 
     -- your catch-up partner's progress on it
     local who = (item and S.catchupWho) or (SterlingQuestDB.catchup and SterlingQuestDB.catchup.who)
-    local snap = who and S.snaps[who]
+    local did = {}
 
-    if snap then
-        local theirs = (snap.completed and snap.completed[qid] and "turned in") or (snap.log and snap.log[qid] and "in their log") or "not started"
-
-        lines[#lines + 1] = S.PartnerLabel(who) .. ": " .. theirs
-    end
+    for _, by in ipairs(S.CatchupDoers(who, qid)) do did[by.name] = by.how == "done" and "turned in" or "in their log" end
+    for _, one in ipairs(S.CatchupMembers(who)) do lines[#lines + 1] = S.InClassColor(one, S.PartnerLabel(one)) .. ": " .. (did[one] or "not started") end
 
     details.name:SetText(quest); details.info:SetText(table.concat(lines, "\n"))
 
@@ -3596,6 +3702,8 @@ local function classRGB(classToken)
 
     return .6, .62, .7
 end
+
+S.ClassRGB = classRGB
 
 -- The Add a partner window
 function S.UI_AddPartner()
@@ -4763,6 +4871,7 @@ function S.ShowMenu(items, anchor, level)
             row.text = row:CreateFontString(nil, "OVERLAY", S.FONT_SMALL); row.text:SetPoint("LEFT", 10, 0); row.text:SetJustifyH("LEFT")
             row.arrow = row:CreateFontString(nil, "OVERLAY", S.FONT_SMALL); row.arrow:SetPoint("RIGHT", -8, 0); row.arrow:SetText(">"); row.arrow:SetTextColor(.56, .6, .7)
             row.check = row:CreateTexture(nil, "ARTWORK"); row.check:SetSize(14, 14); row.check:SetPoint("RIGHT", -6, 0); row.check:SetTexture("Interface\\Buttons\\UI-CheckBox-Check")
+            row.box = row:CreateTexture(nil, "BORDER"); row.box:SetSize(18, 18); row.box:SetPoint("CENTER", row.check); row.box:SetTexture("Interface\\Buttons\\UI-CheckBox-Up")
             m.rows[i] = row
         end
 
@@ -4777,6 +4886,7 @@ function S.ShowMenu(items, anchor, level)
         else row.text:SetTextColor(.9, .92, .97) end
         row.arrow:SetShown(item.menuList ~= nil)
         row.check:SetShown(item.checked == true)
+        row.box:SetShown(item.box == true)
 
         if item.isTitle or item.disabled then row.hl:SetAlpha(0) else row.hl:SetAlpha(1) end
 
@@ -4790,6 +4900,9 @@ function S.ShowMenu(items, anchor, level)
             HideMenus(1)
 
             if item.func then item.func() end
+
+            -- a box to tick: the menu stays open for the next one, with the new ticks
+            if item.stay then S.ShowMenu(item.stay(), anchor, level) end
         end)
 
         row:Show()

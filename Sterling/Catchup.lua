@@ -1,4 +1,5 @@
 -- Sterling Quest Sync: catch-up plans and quest sharing hints, built on Questie's database.
+--   partner = a name, or several with a + between them (S.CatchupJoin): every quest at least one of them did
 --   S.CatchupZones(partner)        zones where they finished (or hold) quests you haven't done
 --   S.CatchupPlan(partner, zone)   those quests grouped: ready / in your log / locked behind a quest / level / not for you
 --   S.CatchupStart(partner, zone)  turns the plan into a Path (pick-ups, then turn-ins)
@@ -361,6 +362,127 @@ end
 ---------------------------------------------------------------------------
 local cache = {}
 
+-- Several partners at once go by one name, "Ann+Bea", wherever a partner's name goes: no character has a + in its name.
+-- Their quests put together, by that name: { stamp =, snap = }
+local together = {}
+
+-- The partners behind a name whose quests are here, in alphabetical order
+function S.CatchupMembers(who)
+    local out = {}
+
+    for one in (who or ""):gmatch("[^+]+") do if S.snaps[one] then out[#out + 1] = one end end
+
+    return out
+end
+
+-- The name for these partners together, or nil for nobody
+function S.CatchupJoin(names)
+    table.sort(names)
+
+    return #names > 0 and table.concat(names, "+") or nil
+end
+
+-- Is this more than one partner?
+local function several(who) return who ~= nil and who:find("+", 1, true) ~= nil and #S.CatchupMembers(who) > 1 end
+
+-- What to call them: a partner's name, or "3 partners"
+function S.CatchupLabel(who)
+    local members = S.CatchupMembers(who)
+
+    return #members > 1 and #members .. " partners" or S.PartnerLabel(members[1] or who)
+end
+
+-- A partner's quests. For several: every quest at least one of them has done or holds.
+local function snapOf(who)
+    local members = S.CatchupMembers(who)
+
+    if #members < 2 then return S.snaps[members[1]] end
+
+    local stamp = {}
+
+    for i, one in ipairs(members) do stamp[i] = one .. ":" .. tostring(S.snaps[one]) .. ":" .. (S.snaps[one].seq or 0) end
+
+    stamp = table.concat(stamp, "+")
+
+    local known = together[who]
+
+    if known and known.stamp == stamp then return known.snap end
+
+    local snap = { completed = {}, log = {}, seq = stamp }
+
+    for _, one in ipairs(members) do
+        for qid in pairs(S.snaps[one].completed or {}) do snap.completed[qid] = true end
+        for qid, quest in pairs(S.snaps[one].log or {}) do snap.log[qid] = snap.log[qid] or quest end
+    end
+
+    together[who] = { stamp = stamp, snap = snap }
+
+    return snap
+end
+
+-- Which of these partners did a quest: { { name =, how = "done" or "log" }, ... }
+function S.CatchupDoers(who, qid)
+    local out = {}
+
+    for _, one in ipairs(S.CatchupMembers(who)) do
+        local snap = S.snaps[one]
+        local how = (snap.completed and snap.completed[qid] and "done") or (snap.log and snap.log[qid] and "log") or nil
+
+        if how then out[#out + 1] = { name = one, how = how } end
+    end
+
+    return out
+end
+
+-- The name of each of these partners in a letter: { [name] = "B" }. Two when they start with the same one: "Be", "Br".
+function S.CatchupInitials(who)
+    local out, same = {}, {}
+
+    for _, one in ipairs(S.CatchupMembers(who)) do
+        local letters = {}
+
+        for letter in S.PartnerLabel(one):gsub("[%s%p]", ""):gmatch("[%z\1-\127\194-\244][\128-\191]*") do letters[#letters + 1] = letter end
+
+        letters[1] = (letters[1] or "?"):upper(); letters.name = one
+        same[letters[1]] = same[letters[1]] or {}
+
+        table.insert(same[letters[1]], letters)
+    end
+
+    for first, list in pairs(same) do
+        local longest = 0
+
+        for i, letters in ipairs(list) do longest = math.max(longest, #letters); out[letters.name] = #list > 1 and first .. i or first end
+
+        -- the first letter further on that tells them all apart
+        for k = 2, #list > 1 and longest or 0 do
+            local taken, count = {}, 0
+
+            for _, letters in ipairs(list) do local letter = letters[k] or ""; if not taken[letter] then taken[letter] = true; count = count + 1 end end
+
+            if count == #list then
+                for _, letters in ipairs(list) do out[letters.name] = first .. (letters[k] or "") end
+
+                break
+            end
+        end
+    end
+
+    return out
+end
+
+-- Chooses who to catch up to on the Catch-up tab, and keeps it for the next time you log in
+function S.CatchupPick(who) S.catchupWho = who; SterlingQuestDB.catchupWho = who end
+
+-- Forgets the lists of groups of partners that aren't looked at or followed any more: there are many ways to tick them
+local function forgetGroups(but)
+    local followed = SterlingQuestDB.catchup and SterlingQuestDB.catchup.who
+
+    for _, known in ipairs({ cache, together }) do
+        for who in pairs(known) do if who:find("+", 1, true) and who ~= but and who ~= followed then known[who] = nil end end
+    end
+end
+
 -- A cheap fingerprint of your finished quests and your log, so the zone list is only rebuilt when they change. Handing a
 -- quest in moves it from one to the other, so they're counted apart.
 local function myStamp()
@@ -446,7 +568,7 @@ end
 
 -- Zones: { { key=areaId, name=, map=uiMapId, quests={qid,...}, count= }, ... } sorted by name
 function S.CatchupZones(partner)
-    local snap = partner and S.snaps[partner]
+    local snap = snapOf(partner)
 
     if not snap then return {} end
     if not S.HasQuestie() then return nil end
@@ -506,6 +628,8 @@ function S.CatchupZones(partner)
     end
 
     table.sort(zones, function(a, b) return a.name < b.name end)
+
+    forgetGroups(partner)
 
     cache[partner] = { stamp = stamp, zones = zones, plans = {} }
 
@@ -798,7 +922,7 @@ function S.CatchupPlan(partner, zoneKey, light)
 
     if not zone then return nil end
 
-    local snap = S.snaps[partner]
+    local snap = snapOf(partner)
     local myLevel = UnitLevel("player") or 0
     local zoneKeyName = zone.name
     local items = {}
@@ -1037,7 +1161,8 @@ local function objSpot(qid, wantMap)
 end
 
 -- Catch-up order: "theirs" (the order your partner finished them, 6.20+ partners) or "route" (shortest walk).
-function S.CatchupOrder() return S.Opt("catchupOrder", "route") end
+-- Several partners at once: always the shortest, they didn't do them in one order.
+function S.CatchupOrder(who) return several(who) and "route" or S.Opt("catchupOrder", "route") end
 
 -- Has this quest been replaced by one you've done? Questie then counts it as done for the quests that need it.
 local function replacedByDone(qid)
@@ -1372,7 +1497,8 @@ end
 
 -- The quest most of the left-out quests wait for, as "Name" and ", in Zone" (empty when that's this zone), or nil
 local function firstFor(left, partner, hereName)
-    local theirs = S.snaps[partner] and S.snaps[partner].completed or {}
+    local snap = snapOf(partner)
+    local theirs = snap and snap.completed or {}
     local myLevel = UnitLevel("player") or 0
     local count = {}
     local best, bestScore
@@ -1493,7 +1619,8 @@ local ON_PAPER = 25
 -- The zones a trip is measured to at most, one a frame
 local MEASURED = 8
 
--- What runs now: { co =, text = for the Path tab, show = is it for the path you're on or asked for?, going = are you on it already? }
+-- What runs now: { co =, text = for the Path tab, show = is it for the path you're on or asked for?, going = are you on it already?,
+-- list = whose list on the Catch-up tab it's for }
 local job
 
 -- Travel times from Shortest Path Forever: trips[where from][map] = seconds, or false when it knows no way
@@ -1958,8 +2085,8 @@ local function planAll(partner, first, going, show, use, swap)
 
         if not all then whole(use, nil, {}) return end
 
-        local snap = S.snaps[partner]
-        local rank = S.CatchupOrder() == "theirs" and snap and snap.ordered and snap.rank
+        local snap = snapOf(partner)
+        local rank = S.CatchupOrder(partner) == "theirs" and snap and snap.ordered and snap.rank
 
         -- Works the order out, with what's known about the trips by now
         local function walk() visits = rank and followAll(all, rank, going) or walkAll(all, placeNow(), first, going) end
@@ -2006,7 +2133,16 @@ function S.CatchupOverview(partner)
 
         for i = legNow or 1, #S.legs do plan.legs[#plan.legs + 1] = S.legs[i] end
     elseif c then
-        local key = S.CatchupOrder()
+        local key = S.CatchupOrder(partner)
+
+        -- a list still being worked out for someone else isn't needed any more
+        if job and job.list and job.list ~= partner then
+            local other = cache[job.list]
+
+            if other then other.tries = (other.tries or 1) - 1 end
+
+            job = nil
+        end
 
         if c.legs and c.legsKey == key then plan.legs = c.legs
         elseif not job and (c.tries or 0) < 5 then
@@ -2014,6 +2150,8 @@ function S.CatchupOverview(partner)
             c.tries = (c.tries or 0) + 1
 
             planAll(partner, nil, false, false, function(_, legs) if cache[partner] then cache[partner].legs, cache[partner].legsKey = legs, key end end)
+
+            job.list = partner
         end
     end
 
@@ -2059,7 +2197,7 @@ local function startAll(partner, quiet, keep, first)
 
         SterlingQuestDB.following = nil
         SterlingQuestDB.catchup = { who = partner, zone = S.ALL_ZONES, name = "all zones" }
-        S.catchupLabel = "Catching up to " .. S.PartnerLabel(partner) .. " in all zones"
+        S.catchupLabel = "Catching up to " .. S.CatchupLabel(partner) .. " in all zones"
         legNow = nil
 
         S.SetLegs(legs)
@@ -2069,7 +2207,7 @@ local function startAll(partner, quiet, keep, first)
 
         local left = #all.left
 
-        msg(("Catch-up path: %d steps, %d stop%s, %s, starting in %s."):format(count, #legs, #legs == 1 and "" or "s", S.CatchupOrder() == "theirs" and "in " .. S.PartnerLabel(partner) .. "'s order" or "shortest route", legs[1].title)
+        msg(("Catch-up path: %d steps, %d stop%s, %s, starting in %s."):format(count, #legs, #legs == 1 and "" or "s", S.CatchupOrder(partner) == "theirs" and "in " .. S.PartnerLabel(partner) .. "'s order" or "shortest route", legs[1].title)
             .. (left == 1 and " 1 quest stays out until you've done the one it needs." or left > 0 and (" %d quests stay out until you've done the ones they need."):format(left) or ""))
     end
 
@@ -2230,9 +2368,9 @@ function S.CatchupStart(partner, zoneKey, quiet)
 
         if not zones or #zones == 0 then return false end
 
-        local snap = S.snaps[partner]
+        local snap = snapOf(partner)
 
-        if not quiet and S.CatchupOrder() == "theirs" and not (snap and snap.ordered and snap.rank) then
+        if not quiet and S.CatchupOrder(partner) == "theirs" and not (snap and snap.ordered and snap.rank) then
             msg(S.PartnerLabel(partner) .. "'s Sterling doesn't send the order yet (needs 6.20). Using the shortest route instead.")
         end
 
@@ -2249,10 +2387,10 @@ function S.CatchupStart(partner, zoneKey, quiet)
 
     if not plan then return false end
 
-    local leg = { n = 1, title = plan.zone.name, sub = "Catching up to " .. S.PartnerLabel(partner), time = "", steps = {} }
+    local leg = { n = 1, title = plan.zone.name, sub = "Catching up to " .. S.CatchupLabel(partner), time = "", steps = {} }
     local stops, byQ, left = buildStops(plan, plan.zone.map)
-    local snap = S.snaps[partner]
-    local mode = S.CatchupOrder()
+    local snap = snapOf(partner)
+    local mode = S.CatchupOrder(partner)
 
     if mode == "theirs" and not (snap and snap.ordered and snap.rank) then
         mode = "route"
@@ -2284,7 +2422,7 @@ function S.CatchupStart(partner, zoneKey, quiet)
 
     SterlingQuestDB.following = nil
     SterlingQuestDB.catchup = { who = partner, zone = zoneKey, name = plan.zone.name }
-    S.catchupLabel = "Catching up to " .. S.PartnerLabel(partner) .. " in " .. plan.zone.name
+    S.catchupLabel = "Catching up to " .. S.CatchupLabel(partner) .. " in " .. plan.zone.name
 
     S.SetLegs({ leg })
 
