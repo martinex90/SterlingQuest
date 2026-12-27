@@ -522,7 +522,7 @@ local HELP =
     } },
     { "credits", "Credits",
     {
-        { p = "Sterling Quest Sync is made by Sterling for WoW Forever." },
+        { p = "Sterling Quest Sync is made by Sterling for WoW Forever. This is an unofficial test build, modified by martinex90. Something wrong in it? Tell martinex90, not Sterling." },
         { h = "Works with" },
         { l = { "Questie, by the Questie team: the quest database behind Catch-up, quest names and tooltip status.",
                 "TomTom, by Cladhaire: the waypoint arrow." } },
