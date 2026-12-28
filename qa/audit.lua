@@ -40,6 +40,9 @@ function WIDGETS(win)
                 if widget and r then
                     local rr = { r[1], r[2], r[3], r[4] }
 
+                    -- a bottom tab's art stops 4 px short of its button's right edge (S.LayoutTabs), so the next one starts there
+                    if c._name and (c._name:find("FrameTab%d") or c._name:find("OptionsTab%d")) then rr[3] = rr[3] - 4 end
+
                     -- a one-line text in a wider slot only inks part of it: measure the ink, not the slot
                     if kind == "FontString" and c._wrap == false then
                         local ink = c:GetStringWidth() * GEOM.eff(c)

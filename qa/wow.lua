@@ -240,6 +240,7 @@ function methods.IsVisible(self) return visible(self) end
 function methods.IsMouseOver() return false end
 function methods.SetText(self, v) self._text = v == nil and "" or tostring(v); if self._scripts and self._scripts.OnTextChanged then self._scripts.OnTextChanged(self, false) end end
 function methods.GetText(self) return self._text end
+function methods.GetFontString(self) return rawget(self, "Text") end
 function methods.SetFormattedText(self, f, ...) self._text = f:format(...) end
 function methods.GetStringWidth(self) return textWidth(self) end
 function methods.GetUnboundedStringWidth(self) return textWidth(self) end
@@ -329,6 +330,7 @@ MK = function() return new("Frame") end
 
 function CreateFrame(kind, name, parent, template)
     if type(parent) ~= "table" or not rawget(parent, "_children") then parent = nil end
+    if NOTABS and template and template:find("TabButtonTemplate") then error("Couldn't find inherited node: " .. template) end   -- a client without the game's bottom tabs
 
     local f = new(kind or "Frame", name, parent, template)
 
@@ -342,6 +344,17 @@ function CreateFrame(kind, name, parent, template)
     if template and template:find("UICheckButtonTemplate") then f._w, f._h = 32, 32 end
     if template == "UIPanelButtonTemplate" then f._w, f._h = 40, 22 end
     if template == "InputBoxTemplate" then f._h = 20 end
+
+    -- the game's bottom tab: art on both ends, hanging past the button, and its label
+    if template == "PanelTabButtonTemplate" then
+        f._w, f._h = 100, 32
+
+        f.Left = f:CreateTexture(nil, "BACKGROUND"); f.Left:SetSize(35, 36); f.Left:SetPoint("TOPLEFT", -3, 0)
+        f.Right = f:CreateTexture(nil, "BACKGROUND"); f.Right:SetSize(37, 36); f.Right:SetPoint("TOPRIGHT", 7, 0)
+        f.Text = f:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall"); f.Text:SetPoint("CENTER", 0, 2)
+        f.SetText = function(self, v) methods.SetText(self, v); self.Text:SetText(v) end
+    end
+
     if name and name ~= "" then rawset(_G, name, f) end
 
     return f

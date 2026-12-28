@@ -20,7 +20,7 @@ local function acct()
     return a
 end
 
--- After the look is switched every window is rebuilt; ours start over too.
+-- Reset all settings rebuilds every window; ours start over too.
 function S.GuideReset()
     if spot then pcall(spot.Hide, spot) end
 

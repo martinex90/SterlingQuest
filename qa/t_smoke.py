@@ -6,11 +6,11 @@ def check(name, cond, extra=""):
     global ok
     print(("PASS " if cond else "FAIL ") + name + (("  " + str(extra)) if extra and not cond else ""))
     if not cond: ok = False
-for skin, cb in (("wow", False), ("navy", False), ("wow", True)):
+for run, cb, tomtom in (("plain", False, True), ("no TomTom", False, False), ("colour-blind", True, True)):
     sim.reset()
-    SV = open(_os.path.join(QA, "t_layout.py")).read().split("SV = '''")[1].split("''' % ")[0] % (skin, "true" if cb else "false")
+    SV = open(_os.path.join(QA, "t_layout.py")).read().split("SV = '''")[1].split("''' % ")[0] % ("true" if cb else "false")
     SV = SV.replace('SterlingQuestAccountDB = { welcomed = true, tour = true, hints = { catchup = true, path = true, sync = true }, told = { Questie = true, TomTom = true } }', '')
-    P = sim.Player("Kaelith Emberfall", [(2, "Fishy Business"), (188, "Tiger Mastery")], [6, 185, 186], level=38, sv=SV, questie=True, tomtom=(skin == "wow"))
+    P = sim.Player("Kaelith Emberfall", [(2, "Fishy Business"), (188, "Tiger Mastery")], [6, 185, 186], level=38, sv=SV, questie=True, tomtom=tomtom)
     L, S = P.L, P.S
     def do(code): return L.eval("function(S) " + code + " end")(S)
     do('''
@@ -63,7 +63,7 @@ for skin, cb in (("wow", False), ("navy", False), ("wow", True)):
       if not oku then msgs[#msgs + 1] = "UPDATE " .. tostring(eu) end
       return n .. " clicks, " .. hov .. " hovers; failed " .. (bad + hbad) .. (#msgs > 0 and ("\\n" .. table.concat(msgs, "\\n")) or "")''')
     first = str(res).split("\n")[0]
-    check("[%s%s] every button clicked (both mouse buttons), everything hovered and wheeled: %s" % (skin, " +cb" if cb else "", first), "failed 0" in first, res)
+    check("[%s] every button clicked (both mouse buttons), everything hovered and wheeled: %s" % (run, first), "failed 0" in first, res)
     sim.pump(5)
     # every option toggled, every dropdown item picked
     res = do('''
@@ -76,7 +76,7 @@ for skin, cb in (("wow", False), ("navy", False), ("wow", True)):
         if f._kind == "Slider" and f._scripts.OnValueChanged then for _, v in ipairs({ f._min or 0, f._max or 1, 1 }) do local okc, e = pcall(f.SetValue, f, v); if not okc then msgs[#msgs + 1] = tostring(e) end end end
       end
       return n .. " toggles; failed " .. #msgs .. (#msgs > 0 and ("\\n" .. table.concat(msgs, "\\n")) or "")''')
-    check("[%s] every checkbox toggled twice and sliders moved: %s" % (skin, str(res).split("\n")[0]), "failed 0" in str(res), res)
+    check("[%s] every checkbox toggled twice and sliders moved: %s" % (run, str(res).split("\n")[0]), "failed 0" in str(res), res)
     res = do('''
       local msgs, n = {}, 0
       local function runMenu(items, depth)
@@ -91,14 +91,14 @@ for skin, cb in (("wow", False), ("navy", False), ("wow", True)):
       for _, f in ipairs(FRAMES) do if f._kind == "Button" and rawget(f, "arrow") and rawget(f, "Refresh") and f._scripts.OnClick then local okc, e = pcall(f._scripts.OnClick, f); if not okc then msgs[#msgs + 1] = tostring(e) end end end
       S.ShowMenu = real
       return n .. " menu items run; failed " .. #msgs .. (#msgs > 0 and ("\\n" .. table.concat(msgs, "\\n")) or "")''')
-    check("[%s] every menu and dropdown item run: %s" % (skin, str(res).split("\n")[0]), "failed 0" in str(res), res)
+    check("[%s] every menu and dropdown item run: %s" % (run, str(res).split("\n")[0]), "failed 0" in str(res), res)
     sim.pump(10)
     snags = [clean(c) for c in P.chat() if "snag" in c]
-    check("[%s] no snags, no Lua errors" % skin, not snags and P.errors() == 0, (snags[:4], P.errors()))
+    check("[%s] no snags, no Lua errors" % run, not snags and P.errors() == 0, (snags[:4], P.errors()))
     # reset all settings (the clicks above left the corner held down: let go of it first)
-    do('SterlingQuestFrame.grip._scripts.OnMouseUp(SterlingQuestFrame.grip, "LeftButton"); SterlingQuestDB.opts.scale = 1.3; SterlingQuestDB.opts.cb = true; SterlingQuestDB.opts.skin = "navy"; SterlingQuestDB.pos = { SterlingQuestFrame = { "CENTER", "CENTER", 5, 5 } }; SterlingQuestDB.sync = false')
+    do('SterlingQuestFrame.grip._scripts.OnMouseUp(SterlingQuestFrame.grip, "LeftButton"); SterlingQuestDB.opts.scale = 1.3; SterlingQuestDB.opts.cb = true; SterlingQuestDB.pos = { SterlingQuestFrame = { "CENTER", "CENTER", 5, 5 } }; SterlingQuestDB.sync = false')
     np = P.ev('#SterlingQuestDB.partners')
     do('S.ResetSettings()')
-    check("[%s] Reset all settings: options and positions cleared, partners kept" % skin, P.ev('next(SterlingQuestDB.opts) == nil or (SterlingQuestDB.opts.expanded ~= nil and SterlingQuestDB.opts.cb == nil)') and P.ev('SterlingQuestDB.sync == true') and P.ev('#SterlingQuestDB.partners') == np and do('return S.WowSkin()'))
-    check("[%s] still no errors after reset" % skin, P.errors() == 0, P.errors())
+    check("[%s] Reset all settings: options and positions cleared, partners kept" % run, P.ev('next(SterlingQuestDB.opts) == nil or (SterlingQuestDB.opts.expanded ~= nil and SterlingQuestDB.opts.cb == nil)') and P.ev('SterlingQuestDB.sync == true') and P.ev('#SterlingQuestDB.partners') == np)
+    check("[%s] still no errors after reset" % run, P.errors() == 0, P.errors())
 print("ALL OK" if ok else "SOME FAILED")

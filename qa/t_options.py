@@ -38,6 +38,12 @@ click("Colour-blind mode"); check("colour-blind mode still switches", do('return
 do('SterlingQuestDB.hideMinimap = true; S.UI_Options(); S.ResetSettings()'); do('S.UI_Options()')
 check("Reset all settings: the box is ticked again", box(MM) is True, box(MM))
 
+# ---------- a client without the game's bottom tabs: plain buttons instead, and both windows still work
+N = sim.Player("Vessa Marr", [], [], pre="NOTABS = true", account='SterlingQuestAccountDB = { welcomed = true, tour = true, hints = { catchup = true, path = true, sync = true } }')
+nd = lambda code: N.L.eval("function(S) " + code + " end")(N.S)
+nd('S.UI_Toggle(true); SterlingQuestFrame.Tabs[2]:Click(); S.UI_Options(); SterlingQuestOptions.Tabs[3]:Click()')
+check("no bottom tabs in the game: the tabs are plain buttons that work", nd('return SterlingQuestFrame.Tabs[2]._template') == "UIPanelButtonTemplate" and nd('return S.UI_CurrentTab()') == "path" and nd('return S.UI_Page("path"):IsShown() and not S.UI_Page("catchup"):IsShown()') and N.errors() == 0, N.errors())
+
 # ---------- Options > Sync
 labels = lambda: [str(t) for t in do('local out = {}; for _, f in ipairs(FRAMES) do if f._kind == "CheckButton" and f.text then out[#out + 1] = f.text:GetText() or "" end end return out').values()]
 check("the switches that went are gone", not [t for t in labels() if t in ("Auto sync", "Sync with anyone in my group who has Sterling", "Look for Sterling users in my guild", "Chat line when a partner logs in", "Catch-up tab")], labels())

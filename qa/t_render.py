@@ -1,6 +1,6 @@
 import os as _os; QA = _os.path.dirname(_os.path.abspath(__file__)); ROOT = _os.path.dirname(QA)
 import sim, sys, render
-exec(open(_os.path.join(QA, "t_layout.py")).read().split("findings = []")[0].replace('skin = sys.argv[1] if len(sys.argv) > 1 else "wow"', 'skin = "navy"'))
+exec(open(_os.path.join(QA, "t_layout.py")).read().split("findings = []")[0])
 L.execute(open(_os.path.join(QA, "render.lua")).read())
 def do(code): L.eval("function(S) " + code + " end")(S)
 import os; os.makedirs(_os.path.join(QA, "shots"), exist_ok=True)

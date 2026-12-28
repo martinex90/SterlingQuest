@@ -4254,8 +4254,7 @@ function S.ResetSettings()
     SterlingQuestDB.sync, SterlingQuestDB.path = true, true
     SterlingQuestDB.hideMinimap, SterlingQuestDB.minimapAngle = nil, nil
 
-    if S.ThemeInit then S.ThemeInit() end
-    if S.UI_ApplyLook then S.UI_ApplyLook() end
+    if S.UI_Rebuild then S.UI_Rebuild() end
     if SterlingQuestMinimapButton then SterlingQuestMinimapButton:Show() end
     if S.UpdateQuestLogStatus then pcall(S.UpdateQuestLogStatus) end
 

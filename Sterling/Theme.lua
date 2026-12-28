@@ -1,78 +1,25 @@
--- Sterling Quest Sync: the look. "wow" (default) builds windows from Blizzard's own frame pieces
--- (metal nine-slice border, rock background, title tile, inset panels, bottom tabs) so the addon
--- looks like it shipped with the game. "navy" is Sterling's flat dark-blue look from before 5.46.
--- Every Blizzard piece is tried in a pcall with a flat fallback, since this client drops old textures.
+-- Sterling Quest Sync: the look. Windows are built from Blizzard's own frame pieces (metal nine-slice border, rock
+-- background, title tile, inset panels, bottom tabs) so the addon looks like it shipped with the game.
+-- Every Blizzard piece is tried in a pcall with a plain fallback, since this client drops old textures.
 local ADDON, S = ...
-
-function S.WowSkin() return S.Opt("skin", "wow") == "wow" end
 
 S.BG_FLAT = { bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 }
 S.BG_TIP = { bgFile = "Interface\\Tooltips\\UI-Tooltip-Background", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", tile = true, tileSize = 16, edgeSize = 12, insets = { left = 3, right = 3, top = 3, bottom = 3 } }
 S.BG_DIALOG = { bgFile = "Interface\\FrameGeneral\\UI-Background-Rock", edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border", tile = true, tileSize = 256, edgeSize = 32, insets = { left = 11, right = 12, top = 12, bottom = 11 } }
 
--- Accent colour used for selected tabs, headers and highlights: Blizzard gold, or Sterling blue.
--- Saved settings arrive after this file loads, so ThemeInit runs from ADDON_LOADED before any window is built.
+-- Accent colour used for selected tabs, headers and highlights: Blizzard gold
 S.AR, S.AG, S.AB, S.ACCENT_HEX = 1, .82, 0, "|cffffd100"
 
--- Sets up the look at load (and drops old tab nudge settings)
+-- Drops saved settings nothing reads any more: early tab nudges, and the Flat look with its colours
 function S.ThemeInit()
     local o = SterlingQuestDB and SterlingQuestDB.opts
 
-    if o then o.glowX, o.glowY, o.glowW, o.glowH, o.tabNudgeX, o.tabNudgeY = nil, nil, nil, nil, nil, nil end   -- old tuning nudges, now built in
-    if S.WowSkin() then S.AR, S.AG, S.AB, S.ACCENT_HEX = 1, .82, 0, "|cffffd100" else S.AR, S.AG, S.AB, S.ACCENT_HEX = .54, .72, 1, "|cff8ab8ff" end
-
-    local ac = not S.WowSkin() and S.Opt("navyAccent", nil)
-
-    if type(ac) == "table" then
-        S.AR, S.AG, S.AB = ac[1], ac[2], ac[3]
-        S.ACCENT_HEX = ("|cff%02x%02x%02x"):format(math.floor(ac[1] * 255 + .5), math.floor(ac[2] * 255 + .5), math.floor(ac[3] * 255 + .5))
-    end
-
-    S.ApplyTextColor()
+    for _, key in ipairs(o and { "glowX", "glowY", "glowW", "glowH", "tabNudgeX", "tabNudgeY", "skin", "navyColor", "navyAccent" } or {}) do o[key] = nil end
 end
-
--- Flat look colour: every navy shade is re-coloured from the panel colour you pick (Options > General),
--- keeping its brightness, so the window, panels and edges stay in step. Reds (warnings) are left alone.
-local NAVY_L = .3 * .16 + .59 * .2 + .11 * .33   -- brightness of the standard panel navy
-
--- Recolours one of the Flat look's navy shades to the chosen panel colour, keeping its brightness
-function S.NavyWith(c, r, g, b)
-    if type(c) ~= "table" or not r then return r, g, b end
-    if r > .55 and g < .5 then return r, g, b end
-
-    local L = .3 * r + .59 * g + .11 * b
-    local k = L / NAVY_L
-
-    return math.min(1, c[1] * k), math.min(1, c[2] * k), math.min(1, c[3] * k)
-end
-
--- The colour to use in the Flat look (the WoW look keeps it as is)
-function S.Navy(r, g, b)
-    if S.WowSkin() then return r, g, b end
-
-    return S.NavyWith(S.Opt("navyColor", nil), r, g, b)
-end
-
--- Flat look colour presets: panel colour plus accent. "Matching" keeps one hue; "Contrast" pairs it with its complement.
-S.FLAT_PRESETS =
-{
-    { "Navy",      { .16, .2, .33 },  { .54, .72, 1 },   "match" },
-    { "Slate",     { .2, .21, .23 },  { .76, .79, .84 }, "match" },
-    { "Crimson",   { .3, .09, .09 },  { 1, .47, .45 },   "match" },
-    { "Forest",    { .1, .22, .14 },  { .52, .9, .6 },   "match" },
-    { "Plum",      { .22, .12, .28 }, { .8, .62, 1 },    "match" },
-    { "Teal",      { .08, .22, .24 }, { .45, .88, .88 }, "match" },
-    { "Midnight & amber", { .12, .14, .22 }, { 1, .72, .3 },   "contrast" },
-    { "Charcoal & gold",  { .18, .18, .19 }, { 1, .82, .35 },  "contrast" },
-    { "Crimson & gold",   { .3, .09, .09 },  { 1, .8, .4 },    "contrast" },
-    { "Forest & copper",  { .1, .22, .14 },  { .95, .6, .38 }, "contrast" },
-    { "Plum & mint",      { .22, .12, .28 }, { .52, .95, .76 }, "contrast" },
-    { "Teal & coral",     { .08, .22, .24 }, { 1, .58, .48 },  "contrast" },
-}
 
 function S.Accent() return S.AR, S.AG, S.AB end
 
--- Body text: Blizzard's pure white hurts on dark panels, so the WoW skin uses a warm off-white.
+-- Body text: Blizzard's pure white hurts on dark panels, so this is a warm off-white.
 S.TR, S.TG, S.TB, S.TEXT_HEX = .9, .87, .8, "|cffe6deca"
 
 -- Our own font objects (same fonts as the game's, our text colour). Fall back to the game's names.
@@ -84,19 +31,12 @@ do
 
     if ok1 and type(f1) == "table" and f1.SetFontObject then f1:SetFontObject("GameFontHighlightSmall"); S.FONT_SMALL = "SterlingFontSmall"; S.fontSmall = f1 end
     if ok2 and type(f2) == "table" and f2.SetFontObject then f2:SetFontObject("GameFontHighlight"); S.FONT = "SterlingFont"; S.font = f2 end
-end
-
--- The body text colour for the current look
-function S.ApplyTextColor()
-    if S.WowSkin() then S.TR, S.TG, S.TB, S.TEXT_HEX = .9, .87, .8, "|cffe6deca" else S.TR, S.TG, S.TB, S.TEXT_HEX = 1, 1, 1, "|cffffffff" end
     if S.fontSmall then pcall(S.fontSmall.SetTextColor, S.fontSmall, S.TR, S.TG, S.TB) end
     if S.font then pcall(S.font.SetTextColor, S.font, S.TR, S.TG, S.TB) end
 end
 
-function S.TextColor() return S.TR, S.TG, S.TB end
-
--- Label colour: gold in the WoW skin (like "Health:"), soft grey in navy.
-function S.LabelColor() if S.WowSkin() then return 1, .82, 0 end return .56, .6, .7 end
+-- Label colour: gold, like "Health:"
+function S.LabelColor() return 1, .82, 0 end
 
 -- Colour-blind mode (Options > General): wherever red and green carry meaning, a symbol goes with
 -- the colour. S.Mark("good" | "bad" | "warn") gives that symbol as text to put in front of a label,
@@ -136,23 +76,12 @@ end
 
 S.TexOK = texOK
 
--- Panels inside windows (cards, lists, menus). In the WoW skin: black tooltip panel with the gold-brown
--- tooltip edge, and colour calls from the old look are mapped onto it (navy tints become black,
--- blue borders become the edge's own gold; reds and other alerts keep their colour).
+-- Panels inside windows (cards, lists, menus): a dark tooltip panel with the gold-brown tooltip edge. Whatever colour they're
+-- given, the panel and its edge keep their own; reds and other alerts come through. flat: a plain one-pixel box in the
+-- colours it's given (pills, tiny chips).
 function S.SkinBox(f, flat)
     if not f.SetBackdrop then return f end
-    if flat or not S.WowSkin() then
-        f:SetBackdrop(S.BG_FLAT)
-
-        if not S.WowSkin() then
-            local rawBg, rawEdge = f.SetBackdropColor, f.SetBackdropBorderColor
-
-            f.SetBackdropColor = function(self, r, g, b, a) local nr, ng, nb = S.Navy(r, g, b); rawBg(self, nr, ng, nb, a) end
-            f.SetBackdropBorderColor = function(self, r, g, b, a) local nr, ng, nb = S.Navy(r, g, b); rawEdge(self, nr, ng, nb, a) end
-        end
-
-        return f
-    end
+    if flat then f:SetBackdrop(S.BG_FLAT) return f end
 
     f:SetBackdrop(S.BG_TIP)
 
@@ -165,7 +94,7 @@ function S.SkinBox(f, flat)
 
     local function alert(r, g, b) return (r or 0) > .55 and (g or 0) < .5 end         -- red-ish warnings keep their tint
 
-    -- In the WoW look, boxes keep the warm grey background whatever colour they're given (warnings excepted)
+    -- The warm grey background stays, warnings excepted
     f.SetBackdropColor = function(self, r, g, b, a)
         if alert(r, g, b) then rawBg(self, r, g, b, a) return end
 
@@ -187,15 +116,6 @@ end
 -- A top-level window's chrome. Returns nothing; sets f.bg / f.nine / f.titleTile as it goes.
 function S.SkinWindow(frame)
     if not frame.SetBackdrop then return end
-    if not S.WowSkin() then
-        frame:SetBackdrop(S.BG_FLAT)
-
-        local r, g, b = S.Navy(.1, .12, .17); frame:SetBackdropColor(r, g, b, .96)
-
-        r, g, b = S.Navy(.26, .3, .4); frame:SetBackdropBorderColor(r, g, b, 1)
-
-        return
-    end
 
     -- solid dark floor so a missing texture never leaves a see-through window
     frame.base = frame:CreateTexture(nil, "BACKGROUND", nil, -8); frame.base:SetPoint("TOPLEFT", 4, -4); frame.base:SetPoint("BOTTOMRIGHT", -4, 4); frame.base:SetColorTexture(.09, .09, .09, .97)
@@ -235,8 +155,6 @@ end
 
 -- The sunken dark panel behind a window's content (same as the recipe list in the cooking window).
 function S.Inset(parent, name)
-    if not S.WowSkin() then return nil end
-
     local ok, inset = pcall(CreateFrame, "Frame", name, parent, "InsetFrameTemplate")
 
     if ok and inset then
@@ -253,10 +171,8 @@ function S.Inset(parent, name)
     return nil
 end
 
--- Blizzard bottom tabs (the character window kind). Returns the tab or nil if no template exists.
+-- Blizzard bottom tabs (the character window kind), or a plain game button if this client has none of the templates
 function S.BlizzTab(parent, name, index, text)
-    if not S.WowSkin() then return nil end
-
     local tab
 
     for _, tpl in ipairs({ "PanelTabButtonTemplate", "CharacterFrameTabButtonTemplate", "TabButtonTemplate" }) do
@@ -266,7 +182,7 @@ function S.BlizzTab(parent, name, index, text)
         if ok and t then pcall(t.Hide, t) end
     end
 
-    if not tab then return nil end
+    tab = tab or CreateFrame("Button", name, parent, "UIPanelButtonTemplate")
 
     tab:SetID(index); tab:SetText(text)
     pcall(PanelTemplates_TabResize, tab, 0)
@@ -477,11 +393,8 @@ function S.SectionBar(parent, text, y, width)
     bar:SetPoint("TOPLEFT", 0, y); bar:SetHeight(20)
 
     if width then bar:SetWidth(width) else bar:SetPoint("RIGHT", parent, "RIGHT", -2, 0) end
-    if S.WowSkin() then
-        S.SkinBox(bar); bar:SetBackdropColor(.09, .07, .03, .9)
-    else
-        S.SkinBox(bar, true); bar:SetBackdropColor(.16, .2, .33, 1); bar:SetBackdropBorderColor(.23, .27, .37, 1)
-    end
+
+    S.SkinBox(bar); bar:SetBackdropColor(.09, .07, .03, .9)
 
     bar.text = bar:CreateFontString(nil, "OVERLAY", "GameFontNormal"); bar.text:SetPoint("LEFT", 8, 0); bar.text:SetText(text); bar.text:SetTextColor(S.Accent())
 

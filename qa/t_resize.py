@@ -8,8 +8,8 @@ def check(name, cond, extra=""):
     print(("PASS " if cond else "FAIL ") + name + (("  " + str(extra)) if extra and not cond else ""))
     if not cond: ok = False
 ACC = 'SterlingQuestAccountDB = { welcomed = true, tour = true, hints = { catchup = true, path = true, sync = true }, told = { Questie = true, TomTom = true } }'
-def player(skin, saved=""):
-    sv = 'SterlingQuestDB = { opts = { skin = "%s" %s } }' % (skin, saved)
+def player(saved=""):
+    sv = 'SterlingQuestDB = { opts = { %s } }' % saved
     return sim.Player("Kaelith Emberfall", [], [6], level=38, sv=sv, account=ACC, questie=True, tomtom=True)
 SETUP = '''
 local Q = QUESTIE_Q
@@ -24,78 +24,77 @@ S.snaps["PartnerA"] = { log = {}, completed = done, rank = {}, seq = 3, at = tim
 S.UI_Toggle(true); S.UI_Tab("catchup"); local p = S.UI_Page("catchup"); p.zone = 500; p.manual = true; S.UI_Update()
 S.CatchupStart("PartnerA", 500, true)
 '''
-for skin in ("wow", "navy"):
-    P = player(skin); L, S = P.L, P.S
-    def do(code): return L.eval("function(S) " + code + " end")(S)
-    do(SETUP)
+P = player(); L, S = P.L, P.S
+def do(code): return L.eval("function(S) " + code + " end")(S)
+do(SETUP)
 
-    # The window's size, and the rows each tab shows
-    def size(): return (round(do('return SterlingQuestFrame:GetWidth()')), round(do('return SterlingQuestFrame:GetHeight()')))
-    def rows(tab, field="rows"):
-        do('S.UI_Tab("%s"); S.UI_Update(); S.UI_Update()' % tab)
-        return do('local n = 0; for _, r in ipairs(S.UI_Page("%s").%s) do if r:IsShown() then n = n + 1 end end return n' % (tab, field))
-    def counts(): return {"plan": rows("catchup", "planRows"), "zones": rows("catchup", "zoneRows"), "path": rows("path"), "sync": rows("sync")}
-    # Drags the corner to a size, like the game does
-    def drag(w, h):
-        do('''local m = SterlingQuestFrame; local g = m.grip; g._scripts.OnMouseDown(g, "LeftButton")
+# The window's size, and the rows each tab shows
+def size(): return (round(do('return SterlingQuestFrame:GetWidth()')), round(do('return SterlingQuestFrame:GetHeight()')))
+def rows(tab, field="rows"):
+    do('S.UI_Tab("%s"); S.UI_Update(); S.UI_Update()' % tab)
+    return do('local n = 0; for _, r in ipairs(S.UI_Page("%s").%s) do if r:IsShown() then n = n + 1 end end return n' % (tab, field))
+def counts(): return {"plan": rows("catchup", "planRows"), "zones": rows("catchup", "zoneRows"), "path": rows("path"), "sync": rows("sync")}
+# Drags the corner to a size, like the game does
+def drag(w, h):
+    do('''local m = SterlingQuestFrame; local g = m.grip; g._scripts.OnMouseDown(g, "LeftButton")
 m:SetSize(%d, %d); if m._scripts.OnSizeChanged then m._scripts.OnSizeChanged(m, %d, %d) end''' % (w, h, w, h))
-        sim.pump(1)
-        mid = size()
-        do('local g = SterlingQuestFrame.grip; g._scripts.OnMouseUp(g, "LeftButton")')
-        return mid
-    def overflow():
-        return do('''local bad = {}
+    sim.pump(1)
+    mid = size()
+    do('local g = SterlingQuestFrame.grip; g._scripts.OnMouseUp(g, "LeftButton")')
+    return mid
+def overflow():
+    return do('''local bad = {}
 for tab, list in pairs({ catchup = "planRows", path = "rows", sync = "rows" }) do
-    S.UI_Tab(tab); S.UI_Update(); local page = S.UI_Page(tab)
-    for i, r in ipairs(page[list]) do if r:IsShown() and r:GetBottom() < page:GetBottom() + 20 then bad[#bad + 1] = tab .. i end end
+S.UI_Tab(tab); S.UI_Update(); local page = S.UI_Page(tab)
+for i, r in ipairs(page[list]) do if r:IsShown() and r:GetBottom() < page:GetBottom() + 20 then bad[#bad + 1] = tab .. i end end
 end
 return table.concat(bad, " ")''')
 
-    base = counts()
-    check(skin + ": standard size at first", size() == (370, 510), size())
-    check(skin + ": the rows it always had", base["zones"] == 5 and base["sync"] == 6, base)
-    check(skin + ": the grip is there", do('return SterlingQuestFrame.grip:IsShown()'))
-    do('S.UI_Tab("catchup"); S.UI_Update(); NAMEW = S.UI_Page("catchup").planRows[2].text:GetWidth()')
+base = counts()
+check("standard size at first", size() == (370, 510), size())
+check("the rows it always had", base["zones"] == 5 and base["sync"] == 6, base)
+check("the grip is there", do('return SterlingQuestFrame.grip:IsShown()'))
+do('S.UI_Tab("catchup"); S.UI_Update(); NAMEW = S.UI_Page("catchup").planRows[2].text:GetWidth()')
 
-    sim.pump(1)
-    mid = drag(500, 740)
-    check(skin + ": while you drag, the window isn't pulled back", mid == (500, 740), mid)
-    check(skin + ": the size stays when you let go", size() == (500, 740), size())
-    check(skin + ": and is saved", (do('return SterlingQuestDB.opts.mainW'), do('return SterlingQuestDB.opts.mainH')) == (500, 740))
-    big = counts()
-    check(skin + ": every tab shows more rows", all(big[k] > base[k] for k in base), (base, big))
-    check(skin + ": every tab keeps the size", size() == (500, 740), size())
-    check(skin + ": no row runs into the bottom buttons", overflow() == "", overflow())
-    check(skin + ": the Sync list stops at the most partners you can have", big["sync"] == 10, big)
-    do('S.UI_Tab("catchup"); S.UI_Update()')
-    check(skin + ": wider: long quest names show more", do('return S.UI_Page("catchup").planRows[2].text:GetWidth() > NAMEW'))
+sim.pump(1)
+mid = drag(500, 740)
+check("while you drag, the window isn't pulled back", mid == (500, 740), mid)
+check("the size stays when you let go", size() == (500, 740), size())
+check("and is saved", (do('return SterlingQuestDB.opts.mainW'), do('return SterlingQuestDB.opts.mainH')) == (500, 740))
+big = counts()
+check("every tab shows more rows", all(big[k] > base[k] for k in base), (base, big))
+check("every tab keeps the size", size() == (500, 740), size())
+check("no row runs into the bottom buttons", overflow() == "", overflow())
+check("the Sync list stops at the most partners you can have", big["sync"] == 10, big)
+do('S.UI_Tab("catchup"); S.UI_Update()')
+check("wider: long quest names show more", do('return S.UI_Page("catchup").planRows[2].text:GetWidth() > NAMEW'))
 
-    # Less and More on Path
-    do('S.UI_Tab("path"); S.UI_Update(); local b = S.UI_Page("path").more; b._scripts.OnClick(b, "LeftButton")')
-    check(skin + ": Less: small, as wide as you made it, no grip", size() == (500, 157) and not do('return SterlingQuestFrame.grip:IsShown()'), size())
-    do('local b = S.UI_Page("path").more; b._scripts.OnClick(b, "LeftButton")')
-    n = do('local n = 0; for _, r in ipairs(S.UI_Page("path").rows) do if r:IsShown() then n = n + 1 end end return n')
-    check(skin + ": More: your size again, filled at once", size() == (500, 740) and n == big["path"], (size(), n, big["path"]))
+# Less and More on Path
+do('S.UI_Tab("path"); S.UI_Update(); local b = S.UI_Page("path").more; b._scripts.OnClick(b, "LeftButton")')
+check("Less: small, as wide as you made it, no grip", size() == (500, 157) and not do('return SterlingQuestFrame.grip:IsShown()'), size())
+do('local b = S.UI_Page("path").more; b._scripts.OnClick(b, "LeftButton")')
+n = do('local n = 0; for _, r in ipairs(S.UI_Page("path").rows) do if r:IsShown() then n = n + 1 end end return n')
+check("More: your size again, filled at once", size() == (500, 740) and n == big["path"], (size(), n, big["path"]))
 
-    # lock, limits, standard size
-    do('SterlingQuestDB.opts.lock = true; S.UI_ApplyOptions()')
-    check(skin + ": a locked window has no grip", not do('return SterlingQuestFrame.grip:IsShown()'))
-    do('SterlingQuestDB.opts.lock = false; S.UI_ApplyOptions()')
-    check(skin + ": unlocked: it's back", do('return SterlingQuestFrame.grip:IsShown()'))
-    sim.pump(1)
-    do('S.UI_Tab("catchup"); local g = SterlingQuestFrame.grip; g._scripts.OnMouseDown(g, "LeftButton"); g._scripts.OnMouseUp(g, "LeftButton"); g._scripts.OnMouseDown(g, "LeftButton"); g._scripts.OnMouseUp(g, "LeftButton")')
-    check(skin + ": double-click: the standard size", size() == (370, 510) and do('return SterlingQuestDB.opts.mainW') is None, size())
-    check(skin + ": with the rows it always had", counts() == base, (counts(), base))
-    check(skin + ": no errors", P.errors() == 0, P.errors())
+# lock, limits, standard size
+do('SterlingQuestDB.opts.lock = true; S.UI_ApplyOptions()')
+check("a locked window has no grip", not do('return SterlingQuestFrame.grip:IsShown()'))
+do('SterlingQuestDB.opts.lock = false; S.UI_ApplyOptions()')
+check("unlocked: it's back", do('return SterlingQuestFrame.grip:IsShown()'))
+sim.pump(1)
+do('S.UI_Tab("catchup"); local g = SterlingQuestFrame.grip; g._scripts.OnMouseDown(g, "LeftButton"); g._scripts.OnMouseUp(g, "LeftButton"); g._scripts.OnMouseDown(g, "LeftButton"); g._scripts.OnMouseUp(g, "LeftButton")')
+check("double-click: the standard size", size() == (370, 510) and do('return SterlingQuestDB.opts.mainW') is None, size())
+check("with the rows it always had", counts() == base, (counts(), base))
+check("no errors", P.errors() == 0, P.errors())
 
-    # after a relog, and with a size that no longer fits
-    P = player(skin, ", mainW = 900, mainH = 3000"); L, S = P.L, P.S
-    do(SETUP)
-    check(skin + ": a saved size is kept within the screen", size() == (560, 768), size())
-    do('SterlingQuestDB.opts.scale = 1.5; S.UI_ApplyOptions()')
-    check(skin + ": and shrinks with a bigger Window size setting", size()[1] < 768 and size()[1] >= 510, size())
-    P = player(skin, ", mainW = 480, mainH = 640"); L, S = P.L, P.S
-    do(SETUP)
-    check(skin + ": your size is back after a relog", size() == (480, 640), size())
-    check(skin + ": no errors after that", P.errors() == 0, P.errors())
+# after a relog, and with a size that no longer fits
+P = player("mainW = 900, mainH = 3000"); L, S = P.L, P.S
+do(SETUP)
+check("a saved size is kept within the screen", size() == (560, 768), size())
+do('SterlingQuestDB.opts.scale = 1.5; S.UI_ApplyOptions()')
+check("and shrinks with a bigger Window size setting", size()[1] < 768 and size()[1] >= 510, size())
+P = player("mainW = 480, mainH = 640"); L, S = P.L, P.S
+do(SETUP)
+check("your size is back after a relog", size() == (480, 640), size())
+check("no errors after that", P.errors() == 0, P.errors())
 print("ALL OK" if ok else "SOME FAILED")

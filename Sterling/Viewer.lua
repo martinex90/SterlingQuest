@@ -462,7 +462,7 @@ local function headFrame(i)
 
     h:SetHeight(HEAD_H)
 
-    h.bg = h:CreateTexture(nil, "BACKGROUND"); h.bg:SetAllPoints(); h.bg:SetColorTexture(.16, .2, .33, 1)
+    h.bg = h:CreateTexture(nil, "BACKGROUND"); h.bg:SetAllPoints(); h.bg:SetColorTexture(.24, .2, .13, 1)
     h.chev = h:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall"); h.chev:SetPoint("LEFT", 8, 0); h.chev:SetTextColor(.7, .75, .85)
     h.name = h:CreateFontString(nil, "OVERLAY", "GameFontNormal"); h.name:SetPoint("LEFT", 22, 0); h.name:SetPoint("RIGHT", -6, 0); h.name:SetJustifyH("LEFT"); h.name:SetWordWrap(false)
 
@@ -743,9 +743,9 @@ local function build()
     tinsert(UISpecialFrames, "SterlingQuestMapViewer")
 
     -- header
-    local head = win:CreateTexture(nil, "ARTWORK"); head:SetPoint("TOPLEFT", 1, -1); head:SetPoint("TOPRIGHT", -1, -1); head:SetHeight(42); head:SetColorTexture(.16, .2, .33, 1)
+    local head = win:CreateTexture(nil, "ARTWORK"); head:SetPoint("TOPLEFT", 1, -1); head:SetPoint("TOPRIGHT", -1, -1); head:SetHeight(42); head:SetColorTexture(0, 0, 0, 0)
 
-    if S.WowSkin() then head:SetColorTexture(0, 0, 0, 0); if win.titleTile then win.titleTile:SetHeight(42) end end
+    if win.titleTile then win.titleTile:SetHeight(42) end
 
     local logo = win:CreateTexture(nil, "OVERLAY"); logo:SetSize(18, 18); logo:SetPoint("TOPLEFT", 10, -6); logo:SetTexture("Interface\\AddOns\\Sterling\\Media\\icon")
 

@@ -5,43 +5,9 @@ local msg = S.msg
 
 local KIND_COLOR = { turnin = { .49, .89, .64 }, pickup = { S.AR, S.AG, S.AB }, deliver = { .49, .89, .64 }, ["do"] = { .95, .77, .42 },
                      none = { .76, .66, 1 }, done = { .49, .89, .64 } }
-local BG = { bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 }
 local BD = BackdropTemplateMixin and "BackdropTemplate" or nil
 
--- flat = plain one-pixel box in both skins (pills, tiny chips)
--- Open the game's colour picker. onChange(r, g, b, a) fires as you drag; Cancel puts the old colour back.
-function S.PickColor(r, g, b, a, hasAlpha, onChange)
-    local CPF = _G.ColorPickerFrame
-
-    if type(CPF) ~= "table" then return end
-
-    -- Called by the colour picker as you drag
-    local function now()
-        local nr, ng, nb = CPF:GetColorRGB()
-        local na = a
-
-        if hasAlpha then
-            if CPF.GetColorAlpha then na = CPF:GetColorAlpha()
-            elseif _G.OpacitySliderFrame then na = 1 - OpacitySliderFrame:GetValue() end
-        end
-
-        return nr, ng, nb, na
-    end
-
-    local function changed() onChange(now()) end
-    local function cancel() onChange(r, g, b, a) end
-
-    if CPF.SetupColorPickerAndShow then
-        CPF:SetupColorPickerAndShow({ r = r, g = g, b = b, opacity = a, hasOpacity = hasAlpha, swatchFunc = changed, opacityFunc = changed, cancelFunc = cancel })
-    else
-        CPF.hasOpacity = hasAlpha; CPF.opacity = 1 - (a or 1); CPF.previousValues = { r, g, b, a }
-        CPF.func, CPF.opacityFunc, CPF.cancelFunc = changed, changed, cancel
-
-        CPF:SetColorRGB(r, g, b); CPF:Hide(); ShowUIPanel(CPF)
-    end
-end
-
--- A panel with the current look's background and border
+-- A panel inside a window. flat: a plain one-pixel box (pills, tiny chips)
 local function Box(parent, name, flat)
     local frame = CreateFrame("Frame", name, parent, BD)
 
@@ -192,22 +158,14 @@ local function Window(name, w, h, title)
 
     frame.head = head
 
-    local bar = head:CreateTexture(nil, "ARTWORK"); bar:SetAllPoints(); bar:SetColorTexture(S.Navy(.16, .2, .33)); bar:SetAlpha(1)
+    if rawget(frame, "titleTile") then frame.titleTile:SetParent(head); frame.titleTile:ClearAllPoints(); frame.titleTile:SetPoint("TOPLEFT", head, "TOPLEFT", 10, -8); frame.titleTile:SetPoint("BOTTOMRIGHT", head, "BOTTOMRIGHT", -10, 1) end
+    if rawget(frame, "titleLine") then frame.titleLine:SetParent(head); frame.titleLine:ClearAllPoints(); frame.titleLine:SetPoint("BOTTOMLEFT", head, "BOTTOMLEFT", 10, 0); frame.titleLine:SetPoint("BOTTOMRIGHT", head, "BOTTOMRIGHT", -10, 0) end
 
-    if S.WowSkin() then
-        bar:SetColorTexture(0, 0, 0, 0)
-
-        if rawget(frame, "titleTile") then frame.titleTile:SetParent(head); frame.titleTile:ClearAllPoints(); frame.titleTile:SetPoint("TOPLEFT", head, "TOPLEFT", 10, -8); frame.titleTile:SetPoint("BOTTOMRIGHT", head, "BOTTOMRIGHT", -10, 1) end
-        if rawget(frame, "titleLine") then frame.titleLine:SetParent(head); frame.titleLine:ClearAllPoints(); frame.titleLine:SetPoint("BOTTOMLEFT", head, "BOTTOMLEFT", 10, 0); frame.titleLine:SetPoint("BOTTOMRIGHT", head, "BOTTOMRIGHT", -10, 0) end
-    end
-
-    frame.bar = bar
-
-    local logo = head:CreateTexture(nil, "OVERLAY"); logo:SetSize(16, 16); logo:SetPoint("LEFT", head, "LEFT", S.WowSkin() and 16 or 9, 0); logo:SetTexture("Interface\\AddOns\\Sterling\\Media\\icon")
+    local logo = head:CreateTexture(nil, "OVERLAY"); logo:SetSize(16, 16); logo:SetPoint("LEFT", head, "LEFT", 16, 0); logo:SetTexture("Interface\\AddOns\\Sterling\\Media\\icon")
 
     frame.title = head:CreateFontString(nil, "OVERLAY", "GameFontNormal"); frame.title:SetPoint("LEFT", logo, "RIGHT", 7, 0); frame.title:SetText(title)
 
-    if S.WowSkin() then frame.title:SetTextColor(1, .82, 0) else frame.title:SetTextColor(.96, .97, 1) end
+    frame.title:SetTextColor(1, .82, 0)
 
     frame.right = head:CreateFontString(nil, "OVERLAY", S.FONT_SMALL); frame.right:SetPoint("RIGHT", head, "RIGHT", -34, 0); frame.right:SetTextColor(.65, .7, .8)
 
@@ -227,7 +185,7 @@ local function Window(name, w, h, title)
 
     frame:Hide()
 
-    -- Escape closes it. The game looks the name up in _G when Escape is pressed, so after Apply rebuilds
+    -- Escape closes it. The game looks the name up in _G when Escape is pressed, so after a reset rebuilds
     -- the windows the name must point at the new frame, not the old hidden one.
     _G[name] = frame
 
@@ -258,9 +216,7 @@ local function Dropdown(parent, w, textFn, itemsFn)
 
     -- A dropdown's resting look
     local function idle()
-        if not button.SetBackdropColor then return end
-        if S.WowSkin() then button:SetBackdropColor(.06, .05, .04, .9); button:SetBackdropBorderColor(.5, .42, .26, 1)
-        else button:SetBackdropColor(0, 0, 0, .4); local r, g, b = S.Navy(.3, .35, .48); button:SetBackdropBorderColor(r, g, b, 1) end
+        if button.SetBackdropColor then button:SetBackdropColor(.06, .05, .04, .9); button:SetBackdropBorderColor(.5, .42, .26, 1) end
     end
 
     idle()
@@ -437,6 +393,7 @@ end
 -- (opts.mainW and mainH), up to MAX_W wide and the height of the screen.
 local STD_W, STD_H = 370, 510
 local MAX_W = 560
+local PAGES_TOP = -34   -- where a tab's page starts, under the title row
 local SHOW_SMALL = 0     -- "Less" shows only the active step
 local current = "catchup"
 
@@ -463,23 +420,6 @@ end
 -- How much wider and taller than standard the window is now
 local function extraSize() return math.max(0, (main:GetWidth() or STD_W) - STD_W), math.max(0, (main:GetHeight() or STD_H) - STD_H) end
 
--- One tab of the navy look's own tab strip
-local function Tab(parent, key, text, x, w)
-    local button = CreateFrame("Button", nil, parent)
-
-    button:SetSize(w or 70, 24); button:SetPoint("TOPLEFT", x, -30)
-
-    button.text = button:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall"); button.text:SetPoint("CENTER"); button.text:SetText(text)
-    button.line = button:CreateTexture(nil, "ARTWORK"); button.line:SetPoint("BOTTOMLEFT", 8, 0); button.line:SetPoint("BOTTOMRIGHT", -8, 0); button.line:SetHeight(2); button.line:SetColorTexture(S.AR, S.AG, S.AB, 1)
-
-    button:SetScript("OnClick", function() S.UI_Tab(key) end)
-
-    button.own = true
-    tabs[key] = button
-
-    return button
-end
-
 local tabOrder = {}   -- key -> index, for Blizzard's bottom tabs
 
 -- Switches the main window to a tab (building it the first time)
@@ -488,16 +428,8 @@ function S.UI_Tab(key)
 
     if builders[key] then local b = builders[key]; builders[key] = nil; b(pages[key]) end
 
-    for k, tab in pairs(tabs) do
-        local selected = (k == key)
-
-        if rawget(tab, "own") then
-            tab.text:SetTextColor(selected and 1 or .56, selected and 1 or .6, selected and 1 or .7)
-
-            if selected then tab.line:Show() else tab.line:Hide() end
-        end
-
-        if pages[k] then if selected then pages[k]:Show() else pages[k]:Hide() end end
+    for k in pairs(tabs) do
+        if pages[k] then if k == key then pages[k]:Show() else pages[k]:Hide() end end
     end
 
     if main and rawget(main, "Tabs") and tabOrder[key] then S.BlizzSelectTab(main, tabOrder[key]) end
@@ -553,7 +485,7 @@ local function BuildPath(page)
 
     page.prog = page:CreateTexture(nil, "ARTWORK"); page.prog:SetPoint("TOPLEFT", card, "BOTTOMLEFT", 0, -6); page.prog:SetHeight(2); page.prog:SetColorTexture(S.AR, S.AG, S.AB, 1); page.prog:SetWidth(1)
 
-    local progbg = page:CreateTexture(nil, "BACKGROUND"); progbg:SetPoint("TOPLEFT", card, "BOTTOMLEFT", 0, -6); progbg:SetPoint("TOPRIGHT", card, "BOTTOMRIGHT", 0, -6); progbg:SetHeight(3); progbg:SetColorTexture(S.Navy(.2, .23, .3))
+    local progbg = page:CreateTexture(nil, "BACKGROUND"); progbg:SetPoint("TOPLEFT", card, "BOTTOMLEFT", 0, -6); progbg:SetPoint("TOPRIGHT", card, "BOTTOMRIGHT", 0, -6); progbg:SetHeight(3); progbg:SetColorTexture(.2, .23, .3)
 
     page.rows = {}
 
@@ -657,7 +589,7 @@ local function BuildPath(page)
         return frame
     end
 
-    local line = page:CreateTexture(nil, "BACKGROUND"); line:SetPoint("TOPLEFT", card, "BOTTOMLEFT", 6, -12); line:SetWidth(2); line:SetHeight(18); line:SetColorTexture(S.Navy(.25, .3, .42))
+    local line = page:CreateTexture(nil, "BACKGROUND"); line:SetPoint("TOPLEFT", card, "BOTTOMLEFT", 6, -12); line:SetWidth(2); line:SetHeight(18); line:SetColorTexture(.25, .3, .42)
 
     page.tlline = line
 
@@ -752,10 +684,6 @@ local function BuildCompare(page)
 
     page.pick:SetPoint("TOPRIGHT", 0, 0)
     page.who:SetPoint("RIGHT", page.pick, "LEFT", -8, 0); page.who:SetJustifyH("LEFT"); page.who:SetWordWrap(false)
-
-    page.foot = page:CreateFontString(nil, "OVERLAY", S.FONT_SMALL); page.foot:SetPoint("BOTTOMRIGHT", -4, 4); page.foot:SetTextColor(.42, .46, .55)
-
-    page.foot:SetPoint("LEFT", b3, "RIGHT", 8, 0); page.foot:SetJustifyH("RIGHT"); page.foot:SetWordWrap(false)
 end
 
 -- A checkbox tied to an option
@@ -1659,10 +1587,7 @@ local function BuildOptions(outer)
 
         local sec = outer.sections[key]; if sec then sec.updBar() end
 
-        if rawget(outer, "tabButtons") then
-            if rawget(outer, "Tabs") then S.BlizzSelectTab(outer, outer.tabIndex[key] or 1)
-            else for k, b in pairs(outer.tabButtons) do local selected = (k == key); b.text:SetTextColor(selected and 1 or .56, selected and 1 or .6, selected and 1 or .7); b.line:SetShown(selected) end end
-        end
+        if rawget(outer, "Tabs") then S.BlizzSelectTab(outer, outer.tabIndex[key] or 1) end
     end
 
     use("general")
@@ -1733,14 +1658,7 @@ local function BuildOptions(outer)
     Section("Window")
     Row("Lock the window in place", "lock", false, function() S.UI_Update() end)
 
-    local lookDD = Choice("Look", { { "wow", "WoW (game frames)" }, { "navy", "Flat (your colours)" } }, function() return S.Opt("skin", "wow") end,
-        function(v) SterlingQuestDB.opts.skin = v; if S.UI_FlatShown then S.UI_FlatShown() end end)
-    lookDD:SetWidth(164)
-
-    local applyBtn = Button(page, "Apply", 60); applyBtn:SetPoint("LEFT", lookDD, "RIGHT", 6, 0)
-
-    applyBtn:SetScript("OnClick", function() S.UI_ApplyLook() end)
-    Note("Pick a look, then Apply: the windows switch right away, no /reload. WoW uses the game's own frame pieces; Flat is Sterling's own flat look; with Flat picked, its colours appear at the bottom of this tab.")
+    y = y - 6
 
     local lbl = page:CreateFontString(nil, "OVERLAY", S.FONT_SMALL); lbl:SetPoint("TOPLEFT", 4, y); lbl:SetTextColor(.84, .86, .92)
     local sl = CreateFrame("Slider", "SterlingQuestScaleSlider", page, "OptionsSliderTemplate")
@@ -1822,178 +1740,7 @@ local function BuildOptions(outer)
 
     y = y - 28
 
-    -- Flat look colours: only shown while the Look is set to Flat. Built in its own frame at the end of
-    -- the tab so hiding it leaves no gap.
-    local baseY = y
-    local flatBox = CreateFrame("Frame", nil, page); flatBox:SetPoint("TOPLEFT", 0, y); flatBox:SetSize(OPT_W, 10)
-    local realPage = page
-
-    page, y = flatBox, 0
-
-    Section("Flat look colours")
-
-    -- Flat look colours: preset tiles, two colour swatches and a live preview
-    do
-        local function getPanel() local c = S.Opt("navyColor", nil); if type(c) == "table" then return c end return { .16, .2, .33 } end
-        local function getAccent() local c = S.Opt("navyAccent", nil); if type(c) == "table" then return c end return { .54, .72, 1 } end
-        local function same(a, b) return math.abs(a[1] - b[1]) < .01 and math.abs(a[2] - b[2]) < .01 and math.abs(a[3] - b[3]) < .01 end
-
-        local tiles, sw, refreshFlat = {}, {}
-
-        -- live preview: a small window in the chosen colours
-        local preview = CreateFrame("Frame", nil, page, BD); preview:SetPoint("TOPLEFT", 4, y); preview:SetSize(OPT_W - 14, 74)
-
-        if preview.SetBackdrop then preview:SetBackdrop(S.BG_FLAT) end
-
-        local pvBar = preview:CreateTexture(nil, "ARTWORK"); pvBar:SetPoint("TOPLEFT", 1, -1); pvBar:SetPoint("TOPRIGHT", -1, -1); pvBar:SetHeight(20)
-        local pvTitle = preview:CreateFontString(nil, "OVERLAY", "GameFontNormal"); pvTitle:SetPoint("LEFT", pvBar, "LEFT", 8, 0); pvTitle:SetText("Sterling Quest Sync"); pvTitle:SetTextColor(.96, .97, 1)
-        local pvTab = preview:CreateFontString(nil, "OVERLAY", S.FONT_SMALL); pvTab:SetPoint("TOPLEFT", 10, -26); pvTab:SetText("Catch-up")
-        local pvTabLine = preview:CreateTexture(nil, "ARTWORK"); pvTabLine:SetPoint("TOPLEFT", pvTab, "BOTTOMLEFT", -2, -2); pvTabLine:SetPoint("TOPRIGHT", pvTab, "BOTTOMRIGHT", 2, -2); pvTabLine:SetHeight(2)
-        local pvTab2 = preview:CreateFontString(nil, "OVERLAY", S.FONT_SMALL); pvTab2:SetPoint("LEFT", pvTab, "RIGHT", 22, 0); pvTab2:SetText("Path"); pvTab2:SetTextColor(.56, .6, .7)
-        local pvCard = CreateFrame("Frame", nil, preview, BD); pvCard:SetPoint("TOPLEFT", 8, -46); pvCard:SetPoint("BOTTOMRIGHT", -8, 6)
-
-        if pvCard.SetBackdrop then pvCard:SetBackdrop(S.BG_FLAT) end
-
-        local pvHead = pvCard:CreateFontString(nil, "OVERLAY", S.FONT_SMALL); pvHead:SetPoint("LEFT", 8, 0); pvHead:SetText("Ready now (3)")
-        local pvBody = pvCard:CreateFontString(nil, "OVERLAY", S.FONT_SMALL); pvBody:SetPoint("LEFT", pvHead, "RIGHT", 10, 0); pvBody:SetText("The Corrupter, Highway Robbery"); pvBody:SetTextColor(1, 1, 1)
-
-        y = y - 82
-
-        -- preset tiles: each one drawn in its own colours, name in its accent
-        local function Tile(p, i, col, row)
-            local button = CreateFrame("Button", nil, page, BD)
-
-            button:SetSize(140, 26); button:SetPoint("TOPLEFT", 4 + col * 147, y - row * 30)
-
-            if button.SetBackdrop then button:SetBackdrop(S.BG_FLAT) end
-
-            local pr, page, pb = S.NavyWith(p[2], .16, .2, .33); button:SetBackdropColor(pr, page, pb, 1)
-
-            button.edge = { S.NavyWith(p[2], .26, .3, .4) }
-
-            button:SetBackdropBorderColor(button.edge[1], button.edge[2], button.edge[3], 1)
-
-            local bar = button:CreateTexture(nil, "ARTWORK"); bar:SetPoint("TOPLEFT", 1, -1); bar:SetPoint("BOTTOMLEFT", 1, 1); bar:SetWidth(4); bar:SetColorTexture(p[3][1], p[3][2], p[3][3], 1)
-            local tx = button:CreateFontString(nil, "OVERLAY", S.FONT_SMALL); tx:SetPoint("LEFT", 10, 0); tx:SetPoint("RIGHT", -4, 0); tx:SetJustifyH("LEFT"); tx:SetWordWrap(false)
-
-            tx:SetText(p[1]); tx:SetTextColor(p[3][1], p[3][2], p[3][3])
-            button:SetScript("OnClick", function()
-                SterlingQuestDB.opts.navyColor = { p[2][1], p[2][2], p[2][3] }
-                SterlingQuestDB.opts.navyAccent = { p[3][1], p[3][2], p[3][3] }
-
-                refreshFlat()
-            end)
-
-            button:SetScript("OnEnter", function(self) GameTooltip:SetOwner(self, "ANCHOR_RIGHT"); GameTooltip:SetText(p[1]); GameTooltip:AddLine(p[4] == "match" and "Panel and accent in one colour." or "Panel with a complementary accent.", 1, 1, 1, true); GameTooltip:AddLine("Click to use, then Apply.", .7, .74, .84, true); GameTooltip:Show() end)
-            button:SetScript("OnLeave", function() GameTooltip:Hide() end)
-
-            button.preset = p
-            tiles[#tiles + 1] = button
-        end
-
-        for _, grp in ipairs({ { "match", "Matching" }, { "contrast", "Contrast" } }) do
-            local gl = page:CreateFontString(nil, "OVERLAY", S.FONT_SMALL); gl:SetPoint("TOPLEFT", 4, y - 2); gl:SetText(grp[2]); gl:SetTextColor(.6, .64, .74)
-
-            y = y - 16
-
-            local n = 0
-
-            for i, p in ipairs(S.FLAT_PRESETS) do
-                if p[4] == grp[1] then Tile(p, i, n % 3, math.floor(n / 3)); n = n + 1 end
-            end
-
-            y = y - math.ceil(n / 3) * 30 - 4
-        end
-
-        -- your own: two swatches with the colour picker
-        local function swatch(label, x, get, set)
-            local button = CreateFrame("Button", nil, page, BD)
-
-            button:SetPoint("TOPLEFT", x, y); button:SetSize(18, 18)
-
-            if button.SetBackdrop then button:SetBackdrop(S.BG_FLAT); button:SetBackdropColor(0, 0, 0, 1); button:SetBackdropBorderColor(.8, .7, .5, 1) end
-
-            button.fill = button:CreateTexture(nil, "ARTWORK"); button.fill:SetPoint("TOPLEFT", 2, -2); button.fill:SetPoint("BOTTOMRIGHT", -2, 2)
-            button.label = button:CreateFontString(nil, "OVERLAY", S.FONT_SMALL); button.label:SetPoint("LEFT", button, "RIGHT", 6, 0); button.label:SetText(label); button.label:SetTextColor(.84, .86, .92)
-            button.get = get
-
-            button:SetScript("OnClick", function()
-                local c = get()
-
-                S.PickColor(c[1], c[2], c[3], 1, false, function(nr, ng, nb) set(nr, ng, nb); refreshFlat() end)
-            end)
-
-            button:SetScript("OnEnter", function(self) GameTooltip:SetOwner(self, "ANCHOR_RIGHT"); GameTooltip:SetText(label); GameTooltip:AddLine("Pick any colour. The preview follows; Apply puts it on the windows.", 1, 1, 1, true); GameTooltip:Show() end)
-            button:SetScript("OnLeave", function() GameTooltip:Hide() end)
-
-            sw[#sw + 1] = button
-        end
-
-        swatch("Panel colour", 4, getPanel, function(r, g, b) SterlingQuestDB.opts.navyColor = { r, g, b } end)
-        swatch("Accent colour", 154, getAccent, function(r, g, b) SterlingQuestDB.opts.navyAccent = { r, g, b } end)
-
-        local applyFlat = Button(page, "Apply", 60); applyFlat:SetPoint("TOPLEFT", 310, y + 2)
-
-        applyFlat:SetScript("OnClick", function() SterlingQuestDB.opts.skin = "navy"; S.UI_ApplyLook() end)
-
-        local rc = Button(page, "Reset", 60); rc:SetPoint("LEFT", applyFlat, "RIGHT", 4, 0)
-
-        rc:SetScript("OnClick", function() SterlingQuestDB.opts.navyColor, SterlingQuestDB.opts.navyAccent = nil, nil; refreshFlat() end)
-
-        y = y - 26
-
-        Note("Apply here switches to the Flat look with these colours. Warnings stay red whatever you pick.")
-
-        -- Redraws the Flat look preview with the chosen colours
-        refreshFlat = function()
-            local pc, ac = getPanel(), getAccent()
-
-            local function nv(r, g, b) return S.NavyWith(pc, r, g, b) end
-
-            local r, g, b = nv(.1, .12, .17); preview:SetBackdropColor(r, g, b, .96)
-
-            r, g, b = nv(.26, .3, .4); preview:SetBackdropBorderColor(r, g, b, 1)
-
-            pvBar:SetColorTexture(nv(.16, .2, .33))
-            pvTab:SetTextColor(ac[1], ac[2], ac[3]); pvTabLine:SetColorTexture(ac[1], ac[2], ac[3], 1)
-
-            r, g, b = nv(.16, .2, .33); pvCard:SetBackdropColor(r, g, b, .6)
-            r, g, b = nv(.23, .27, .37); pvCard:SetBackdropBorderColor(r, g, b, 1)
-
-            pvHead:SetTextColor(ac[1], ac[2], ac[3])
-
-            for _, tile in ipairs(tiles) do
-                local on = same(tile.preset[2], pc) and same(tile.preset[3], ac)
-
-                if on then tile:SetBackdropBorderColor(1, 1, 1, 1) else tile:SetBackdropBorderColor(tile.edge[1], tile.edge[2], tile.edge[3], 1) end
-            end
-
-            for _, b in ipairs(sw) do local c = b.get(); b.fill:SetColorTexture(c[1], c[2], c[3], 1) end
-        end
-
-        refreshFlat()
-    end
-
-    local flatH = -y
-
-    page, y = realPage, baseY
-
-    flatBox:SetHeight(flatH)
-
-    -- The Flat look colours only show while Look is Flat
-    local function flatShown()
-        local on = S.Opt("skin", "wow") == "navy"
-
-        flatBox:SetShown(on)
-
-        local sec = outer.sections.general
-
-        sec.child:SetHeight(-baseY + 10 + (on and flatH or 0)); sec.updBar()
-    end
-
-    S.UI_FlatShown = flatShown
-
-    flatShown()
+    done("general")
 
     use("sync")
     Section("Quest sharing")
@@ -3752,44 +3499,25 @@ local function BuildMain()
     -- the version sits beside the title in the small font, so the title row has room for Options and Help
     main.ver = main.head:CreateFontString(nil, "OVERLAY", S.FONT_SMALL); main.ver:SetText("v" .. ver); main.ver:SetTextColor(.53, .57, .65)
 
-    -- tabs: Blizzard's bottom tabs in the WoW skin (hanging under the window), our own strip in navy
-    local TABS = { { "catchup", "Catch-up" }, { "path", "Path" }, { "sync", "Sync" } }
-    local blizz = {}
+    -- tabs: Blizzard's bottom tabs, hanging under the window
+    main.Tabs = {}
 
-    for i, t in ipairs(TABS) do
+    for i, t in ipairs({ { "catchup", "Catch-up" }, { "path", "Path" }, { "sync", "Sync" } }) do
         local button = S.BlizzTab(main, "SterlingQuestFrameTab" .. i, i, t[2])
-
-        if not button then blizz = nil break end
 
         button:SetScript("OnClick", function() S.UI_Tab(t[1]) end)
 
-        blizz[i] = button; tabs[t[1]] = button; tabOrder[t[1]] = i
+        main.Tabs[i] = button; tabs[t[1]] = button; tabOrder[t[1]] = i
     end
 
-    local pagesTop = -34
+    main.numTabs = #main.Tabs
 
-    if blizz then
-        main.Tabs = blizz; main.numTabs = #blizz
+    S.LayoutTabs(main, main.Tabs)
 
-        S.LayoutTabs(main, blizz)
-    else
-        pagesTop = -64
-
-        local xs = { 8, 94, 172 }; local ws = { 84, 76, 76 }
-
-        for i, t in ipairs(TABS) do Tab(main, t[1], t[2], xs[i], ws[i]) end
-
-        local sep = main:CreateTexture(nil, "ARTWORK"); sep:SetPoint("TOPLEFT", 1, -54); sep:SetPoint("TOPRIGHT", -1, -54); sep:SetHeight(1); sep:SetColorTexture(S.Navy(.23, .27, .37))
-
-        main.sep = sep
-    end
-
-    -- sunken content panel behind the pages (WoW skin)
+    -- sunken content panel behind the pages
     local inset = S.Inset(main, nil)
 
-    if inset then inset:SetPoint("TOPLEFT", 6, pagesTop + 2); inset:SetPoint("BOTTOMRIGHT", -6, 6); inset:SetFrameLevel(main:GetFrameLevel() + 1); main.inset = inset end
-
-    main.pagesTop = pagesTop
+    if inset then inset:SetPoint("TOPLEFT", 6, PAGES_TOP + 2); inset:SetPoint("BOTTOMRIGHT", -6, 6); inset:SetFrameLevel(main:GetFrameLevel() + 1); main.inset = inset end
 
     -- version warning strip, hangs below the window so no tab has to make room for it
     main.notice = Box(main); main.notice:SetPoint("BOTTOMLEFT", main, "TOPLEFT", 0, 2); main.notice:SetPoint("BOTTOMRIGHT", main, "TOPRIGHT", 0, 2); main.notice:SetHeight(24)
@@ -3801,7 +3529,7 @@ local function BuildMain()
     main.notice:Hide()
 
     for _, key in ipairs({ "path", "sync", "catchup" }) do
-        local page = CreateFrame("Frame", nil, main); page:SetPoint("TOPLEFT", 12, main.pagesTop - 4); page:SetPoint("BOTTOMRIGHT", -12, 12); page:Hide()
+        local page = CreateFrame("Frame", nil, main); page:SetPoint("TOPLEFT", 12, PAGES_TOP - 4); page:SetPoint("BOTTOMRIGHT", -12, 12); page:Hide()
 
         page:SetFrameLevel(main:GetFrameLevel() + 3)
 
@@ -3931,11 +3659,10 @@ local function UpdatePath(page)
 
         for _, tab in pairs(tabs) do tab:SetShown(not compact) end
 
-        if main.sep then main.sep:SetShown(not compact) end
-        if main.inset then main.inset:SetPoint("TOPLEFT", 6, compact and -30 or (main.pagesTop + 2)) end
+        if main.inset then main.inset:SetPoint("TOPLEFT", 6, compact and -30 or PAGES_TOP + 2) end
 
         page.tlline:SetShown(not compact)
-        page:ClearAllPoints(); page:SetPoint("TOPLEFT", 12, compact and -38 or (main.pagesTop - 4)); page:SetPoint("BOTTOMRIGHT", -12, 12)
+        page:ClearAllPoints(); page:SetPoint("TOPLEFT", 12, compact and -38 or PAGES_TOP - 4); page:SetPoint("BOTTOMRIGHT", -12, 12)
     end
 
     fitWindow(compact and 38 + 20 + 58 + 8 + 21 + 12)
@@ -4067,7 +3794,6 @@ local function UpdateCompare(page)
     end
 
     page.content:SetHeight(-y + 10)
-    page.foot:SetText(SterlingQuestDB.sync and "Live sync on" or "Live sync off")
 end
 
 -- The strip above the window. Red: a partner can't sync with you until someone updates.
@@ -4172,46 +3898,23 @@ function S.UI_Options()
 
         BuildOptions(page)
 
-        -- tabs for the options window: Blizzard bottom tabs, or our strip in the title area
-        page.tabButtons, page.tabIndex = {}, {}
-
-        local blizz = {}
+        -- tabs hanging under the window, like the main window's
+        page.tabIndex, page.Tabs = {}, {}
 
         for i, t in ipairs(OPT_TABS) do
             local button = S.BlizzTab(optWin, "SterlingQuestOptionsTab" .. i, i, t[2])
 
-            if not button then blizz = nil break end
-
             button:SetScript("OnClick", function() page.ShowTab(t[1]) end)
 
-            blizz[i] = button; page.tabButtons[t[1]] = button; page.tabIndex[t[1]] = i
+            page.Tabs[i] = button; page.tabIndex[t[1]] = i
         end
 
-        if blizz then
-            page.Tabs = blizz; page.numTabs = #blizz; optWin.Tabs = blizz; optWin.numTabs = #blizz
-            page.Tabs = blizz
+        page.numTabs = #page.Tabs; optWin.Tabs = page.Tabs; optWin.numTabs = #page.Tabs
 
-            S.LayoutTabs(optWin, blizz)
+        S.LayoutTabs(optWin, page.Tabs)
 
-            -- tabs belong to the window, but selecting goes through the page: point it at the window's layout
-            page.sterlingApplyTabs = function() if optWin.sterlingApplyTabs then optWin.sterlingApplyTabs() end end
-        else
-            page:SetPoint("TOPLEFT", 12, -64); if inset then inset:SetPoint("TOPLEFT", 6, -56) end
-
-            local x = 8
-
-            for _, t in ipairs(OPT_TABS) do
-                local button = CreateFrame("Button", nil, optWin); button:SetSize(100, 24); button:SetPoint("TOPLEFT", x, -30); x = x + 104
-
-                button.text = button:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall"); button.text:SetPoint("CENTER"); button.text:SetText(t[2])
-                button.line = button:CreateTexture(nil, "ARTWORK"); button.line:SetPoint("BOTTOMLEFT", 8, 0); button.line:SetPoint("BOTTOMRIGHT", -8, 0); button.line:SetHeight(2); button.line:SetColorTexture(S.AR, S.AG, S.AB, 1)
-                button.own = true
-
-                button:SetScript("OnClick", function() page.ShowTab(t[1]) end)
-
-                page.tabButtons[t[1]] = button
-            end
-        end
+        -- tabs belong to the window, but selecting goes through the page: point it at the window's layout
+        page.sterlingApplyTabs = function() if optWin.sterlingApplyTabs then optWin.sterlingApplyTabs() end end
 
         page.ShowTab("general")
         optWin:HookScript("OnShow", function() S.UI_Update() end)
@@ -4259,7 +3962,7 @@ function S.UI_Everyone()
         every.sf:SetScript("OnSizeChanged", function(self, w) every.content:SetWidth(w) end)
 
         every.head = CreateFrame("Frame", nil, every); every.head:SetPoint("TOPLEFT", 14, -38); every.head:SetPoint("RIGHT", -36, 0); every.head:SetHeight(30)
-        every.head.bg = every.head:CreateTexture(nil, "BACKGROUND"); every.head.bg:SetAllPoints(); every.head.bg:SetColorTexture(S.Navy(.16, .2, .33))
+        every.head.bg = every.head:CreateTexture(nil, "BACKGROUND"); every.head.bg:SetAllPoints(); every.head.bg:SetColorTexture(.24, .2, .13)
         every.head.cols = {}
         every.rows = {}
         every.legend = every:CreateFontString(nil, "OVERLAY", S.FONT_SMALL); every.legend:SetPoint("BOTTOMLEFT", 14, 10); every.legend:SetPoint("RIGHT", -14, 0); every.legend:SetJustifyH("LEFT"); every.legend:SetTextColor(.56, .6, .7)
@@ -4483,7 +4186,7 @@ function S.ShowMenu(items, anchor, level)
             m.rows[i] = row
         end
 
-        local pad = S.WowSkin() and 7 or 4
+        local pad = 7
 
         row:ClearAllPoints(); row:SetPoint("TOPLEFT", pad, -pad - (i - 1) * 18); row:SetPoint("RIGHT", m, "RIGHT", -pad, 0)
         row.text:SetText(item.text or "")
@@ -4520,7 +4223,7 @@ function S.ShowMenu(items, anchor, level)
 
     for i = #items + 1, #m.rows do m.rows[i]:Hide() end
 
-    local pad2 = S.WowSkin() and 14 or 8
+    local pad2 = 14
 
     m:SetSize(math.min(w, 320) + pad2, #items * 18 + pad2)
     m:ClearAllPoints()
@@ -5010,9 +4713,9 @@ function S.UI_Init()
     main:HookScript("OnHide", function() SterlingQuestDB.shown = false end)
 end
 
--- Switch the look (WoW / Navy) without a /reload: build every Sterling window again in the new look.
+-- Reset all settings: builds every Sterling window again, without a /reload.
 -- The old frames are hidden and left alone (the game can't delete frames); the new ones take their names.
-function S.UI_ApplyLook()
+function S.UI_Rebuild()
     local wasShown = main and main:IsShown()
     local optOpen, optTab = optWin and optWin:IsShown(), pages.options and pages.options.tab
 
@@ -5032,8 +4735,6 @@ function S.UI_ApplyLook()
     tabOrder = {}
     S.tabTextPt = nil
 
-    if S.ThemeInit then S.ThemeInit() end
-
     BuildMain(); BuildSave(); BuildBox()
     main:HookScript("OnShow", function() SterlingQuestDB.shown = true; S.UI_Update() end)
     main:HookScript("OnHide", function() SterlingQuestDB.shown = false end)
@@ -5043,5 +4744,4 @@ function S.UI_ApplyLook()
     if optOpen then S.UI_Options(); if optTab and pages.options and pages.options.ShowTab then pages.options.ShowTab(optTab) end end
 
     S.UI_Update()
-    msg("Look applied: " .. (S.WowSkin() and "WoW" or "Flat") .. ". The map window and map bar switch at your next /reload.")
 end

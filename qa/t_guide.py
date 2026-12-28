@@ -101,10 +101,10 @@ C.L.eval('function(S) S.TourEnd(false); INCOMBAT = true; S.UI_InvitePrompt("Some
 check("an invite during combat doesn't pop up", not C.ev('SterlingQuestInvite ~= nil and SterlingQuestInvite:IsShown()'))
 C.lua('INCOMBAT = false'); C.fire("PLAYER_REGEN_ENABLED")
 check("it shows when combat ends", C.ev('SterlingQuestInvite:IsShown()'))
-# ---------- look switch rebuilds the guide windows too
-do('S.UI_Help("start"); SterlingQuestDB.opts.skin = "navy"; S.UI_ApplyLook(); S.UI_Help("sync"); S.TourStart()')
-check("after switching the look, Help and the tour still work", P.ev('SterlingQuestHelp:IsShown()') and P.ev('SterlingQuestCoach:IsShown()'))
-do('S.TourEnd(false); SterlingQuestDB.opts.skin = "wow"; S.UI_ApplyLook()')
+# ---------- Reset all settings rebuilds the guide windows too
+do('S.UI_Help("start"); S.ResetSettings(); S.UI_Help("sync"); S.TourStart()')
+check("after a reset, Help and the tour still work", P.ev('SterlingQuestHelp:IsShown()') and P.ev('SterlingQuestCoach:IsShown()'))
+do('S.TourEnd(false)')
 # the map window's X, in a fight
 C.L.eval('function(S) INCOMBAT = false; S.ViewerShowPlaces("Test", {}, 1500) end')(C.S)
 check("the map window opens", C.ev('SterlingQuestMapViewer:IsShown()'))

@@ -19,20 +19,20 @@ for t in t_sync t_offline t_multi t_guide t_smoke t_interop t_resync t_zone \
   echo "$t: $p passed, $f failed  [$last]"
   if [ "$f" != "0" ] || [ "$last" != "ALL OK" ]; then fail=1; echo "$out" | grep -v "^PASS" | head -12; fi
 done
-for skin in wow navy; do for fs in 1 1.25; do
-  out=$(FONT_SCALE=$fs python3 t_layout.py $skin -q 2>&1 | tail -n +2)
+for fs in 1 1.25; do
+  out=$(FONT_SCALE=$fs python3 t_layout.py -q 2>&1 | tail -n +2)
   n=$(echo "$out" | grep -c "OVERLAP\|OUTSIDE\|CUT OFF\|AMBIGUOUS")
-  echo "layout $skin font x$fs: $n findings  [$(echo "$out" | tail -1)]"
+  echo "layout font x$fs: $n findings  [$(echo "$out" | tail -1)]"
   if [ "$n" != "0" ]; then fail=1; echo "$out" | head -10; fi
-done; done
-out=$(python3 t_layout.py wow -q cb 2>&1 | tail -n +2); echo "layout wow colour-blind: $(echo "$out" | grep -c 'OVERLAP\|OUTSIDE\|CUT OFF\|AMBIGUOUS') findings  [$(echo "$out" | tail -1)]"
+done
+out=$(python3 t_layout.py -q cb 2>&1 | tail -n +2); echo "layout colour-blind: $(echo "$out" | grep -c 'OVERLAP\|OUTSIDE\|CUT OFF\|AMBIGUOUS') findings  [$(echo "$out" | tail -1)]"
 cd "$QA/old-scenarios"
-for f in smoke smoke_navy order cupath cu disco stranger stranger2 lookses look navycol flatshow appear place npc sect me me2; do
+for f in smoke order cupath cu disco stranger stranger2 rebuild appear place npc sect me me2; do
   out=$(timeout 120 python3 "$QA/old.py" $f.lua 2>&1)
   bad=$(echo "$out" | grep -v "^CHAT" | grep -v "snags:\s*0" | grep -ci "fail\b\|traceback\|attempt to\|snag\|ERR ")
   e=$(echo "$out" | grep "^ERRORS:" | tail -1)
   if [ "$bad" != "0" ] || [ "$e" != "ERRORS: 0" ]; then fail=1; echo "old/$f: PROBLEM ($bad) $e"; echo "$out" | grep -v "^CHAT" | grep -i "fail\b\|traceback\|attempt to\|snag\|ERR " | head -5; fi
 done
-echo "older scenario files: 18 run"
+echo "older scenario files: 14 run"
 python3 "$QA/lint.py" | tail -1
 [ $fail = 0 ] && echo "SUITE OK" || echo "SUITE HAS FAILURES"

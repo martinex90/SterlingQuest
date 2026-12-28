@@ -1,12 +1,11 @@
 import os as _os; QA = _os.path.dirname(_os.path.abspath(__file__)); ROOT = _os.path.dirname(QA)
 import sim, sys, re
-skin = sys.argv[1] if len(sys.argv) > 1 else "wow"
 quiet = "-q" in sys.argv
 SV = '''
-SterlingQuestDB = { opts = { skin = "%s", cb = %s } }
+SterlingQuestDB = { opts = { cb = %s } }
 SterlingQuestAccountDB = { welcomed = true, tour = true, hints = { catchup = true, path = true, sync = true }, told = { Questie = true, TomTom = true } }
 SterlingQuestSyncOut = { format = 1, characters = {} }
-''' % (skin, "true" if "cb" in sys.argv else "false")
+''' % ("true" if "cb" in sys.argv else "false")
 p = sim.Player("Kaelith Emberfall", [(2, "Fishy Business"), (188, "Tiger Mastery")], [6, 185, 186], level=38, sv=SV, questie=True, tomtom=True)
 L, S = p.L, p.S
 L.execute(open(_os.path.join(QA, "audit.lua")).read())
@@ -108,6 +107,6 @@ do('SterlingQuestBoxFrame:Hide(); S.UI_Confirm("Clear the path?", "Stops followi
 do('S.UI_Prompt("Nickname for Brannoc Ashvale", "Only you see this. It replaces their name everywhere in Sterling on your screen.", "", "Save", function() end)'); audit("SterlingQuestSaveFrame", "prompt")
 do('SterlingQuestSaveFrame:Hide(); S.UI_InvitePrompt("Verylongnameperson", "123456")'); audit("SterlingQuestInvite", "invite")
 do('SterlingQuestInvite.no:Click(); S.UI_ShareAsk("Brannoc Ashvale", 188)'); audit("SterlingQuestShareAsk", "share ask")
-print("--- findings (%s) ---" % skin)
+print("--- findings ---")
 for f in findings: print(f)
 print("errors:", p.errors(), " chat with snag:", [re.sub(r"\|c\w{8}|\|r", "", c) for c in p.chat() if "snag" in c or "Couldn" in c][:6])

@@ -83,7 +83,7 @@ Your partners, up to 10. Each row shows their level, version (amber when outdate
 
 ### Options and settings
 
-Look (WoW style or a flat look in your own colours), window size and opacity, how much Sterling says in chat, a colour-blind mode, and every setting for sync and quest status. Everything a command does is also somewhere in the window.
+Window size and opacity, how much Sterling says in chat, a colour-blind mode, and every setting for sync and quest status. Everything a command does is also somewhere in the window.
 
 ### Works with
 

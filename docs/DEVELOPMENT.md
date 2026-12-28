@@ -69,7 +69,7 @@ All Lua in `Sterling/` and `qa/` follows one style (Sterling code rules, Nov 202
 - A stub WoW API (frames, textures, timers, events) loaded into lupa, then the addon files run against it. It catches load errors, nil calls, wrong argument shapes and logic bugs.
 - Two lupa runtimes wired together simulate two players syncing, including reloads and dropped messages.
 - **The suite lives in `qa/`** (geometry stub, multi-player simulator, layout audit; `all.sh` runs it all). Run the layout audit after any UI change: it catches overlaps, text under buttons and things off the edge without a screenshot.
-- Older scenario files in `qa/old-scenarios/`: smoke.lua and smoke_navy.lua (every button, hover, wheel, log style, preset and slash command in both skins), look.lua (live skin switch), appear.lua (colour picker and Custom look), place.lua (side window placement), cu.lua / cupath.lua (catch-up), npc.lua (tooltips), sect.lua, sess.lua, me.lua / me2.lua (self detection), stranger.lua.
+- Older scenario files in `qa/old-scenarios/`: smoke.lua (every button, hover, wheel, log style, preset and slash command), rebuild.lua (Reset all settings builds the windows again), appear.lua (colour picker and Custom look), place.lua (side window placement), cu.lua / cupath.lua (catch-up), npc.lua (tooltips), sect.lua, me.lua / me2.lua (self detection), stranger.lua.
 - It does not catch: missing textures, layering, exact font widths. Those need a look in game. (Layout overlap is now measured, with estimated text widths.)
 
 ## Data that can be mined
@@ -88,6 +88,8 @@ Syncs quest logs between any number of partners, compares them, plans what to ca
 - `S.Serialize` / `S.Deserialize` moved to Core.lua: the Companion app's packets use them.
 - The map window (Viewer.lua) shows places only: `S.ViewerShowPlaces`. A step's kinds are `pickup`, `do` and `turnin`.
 - `qa/t_oldsaves.py` logs in with saved data full of recordings and lets a 6.29 copy send one.
+
+**One look (after 0.3.22.20):** the Flat ("navy") look, its colours and Options > Window > Look are gone; windows are always built from the game's own frame pieces. `S.ThemeInit` drops the saved `skin`, `navyColor` and `navyAccent`. `S.WowSkin`, `S.Navy`, `S.NavyWith`, `S.FLAT_PRESETS`, `S.PickColor` and the own tab strip no longer exist; `S.UI_ApplyLook` is `S.UI_Rebuild`, which only Reset all settings uses. A client without the game's bottom tabs gets plain buttons in their place. The test stub (`qa/wow.lua`) has those tabs now: before, every layout check ran on the own strip, 30 px lower.
 
 - Folder `Sterling`. Load order: Libs (LibStub, ChatThrottleLib, LibDeflate), Core.lua (data, sync, offline sync, path engine, slash), Theme.lua (skin, fonts, tabs), Reveal.lua (unexplored map data), Viewer.lua (map window, small zone maps), UI.lua (windows, tabs, Options, menus), Status.lua (partner quest status on tooltips and quest log), Catchup.lua (Catch-up planner), Guide.lua (welcome, tour, tips, Help), Bindings.xml, Media.
 - **Names (0.3.13):** everything visible says "Sterling Quest Sync" (window, AddOns list, minimap tooltip, keybind header, help, chat prefix). The desktop app is "Sterling Quest Sync Companion" and its small add-on "the Companion add-on". Code names below are unchanged.
@@ -109,12 +111,12 @@ Syncs quest logs between any number of partners, compares them, plans what to ca
 - Resolved Nov 13: with both on 5.42, a full sync with Bran completed. The fixes that mattered: direct replies to requests (5.36), resending lost parts (5.37), asking first in a full sync (5.41).
 - Partner snapshots carry only IDs for completed quests. Since 5.44, Status.lua looks up names for those IDs (Questie DB first, then the game).
 - **5.45 revamp:** status lines are one line per state (Done / Ready / In log / Not started). Only partners with the eye on (`p.show ~= false`) are shown. Chat detail per area `opts.chat_<area>` 0..3 via `S.ChatLevel` / `S.Say(area, level, text)`. Auto sync (always on; `/sterling sync` pauses it with everything else). Catch-up tab via Questie DB. Group hints and quest sharing (`ASK\t<qid>\t<title>`).
-- **WoW skin (5.46, Theme.lua):** `S.WowSkin()` reads `opts.skin` ("wow" default, "navy"); `S.ThemeInit()` runs from ADDON_LOADED. `S.SkinWindow(f)`: dark floor, tiled `UI-Background-Rock`, `NineSlicePanelTemplate` with `ButtonFrameTemplateNoPortrait`, title tile. `S.SkinBox(f)`: tooltip box in warm grey with a toned edge. `S.Inset`, `S.BlizzTab`, `S.SectionBar`, `S.Accent()`, `S.LabelColor()`. Every Blizzard piece is pcall'd with `S.TexOK`.
+- **The game's look (5.46, Theme.lua):** `S.ThemeInit()` runs from ADDON_LOADED (drops old settings). `S.SkinWindow(f)`: dark floor, tiled `UI-Background-Rock`, `NineSlicePanelTemplate` with `ButtonFrameTemplateNoPortrait`, title tile. `S.SkinBox(f)`: tooltip box in warm grey with a toned edge. `S.Inset`, `S.BlizzTab`, `S.SectionBar`, `S.Accent()`, `S.LabelColor()`. Every Blizzard piece is pcall'd with `S.TexOK`.
 - **5.47 / 5.48:** title row on its own child frame (`f.head`, level +4); close button and Options on `f.top` (+8) with an explicit OnClick. Off-white body text via `SterlingFontSmall` / `SterlingFont` (`S.FONT_SMALL`, `S.FONT`, `S.TR/TG/TB`).
 - **5.49 to 5.82 (Nov 13):**
   - **Main window tabs:** Catch-up (opens by default), Path, Sync. Options button in the title bar.
   - **Tabs:** `S.LayoutTabs` places them by absolute position (inset 9, PAD 4, GAP 2) and re-applies on show. Every tab keeps the deselected art; the selected one gets a gold wash plus a top line, with labels pinned in place (`S.tabTextPt`).
-  - **Options window (480x560):** tabs General, Sync, Quest status. Look dropdown plus Apply (`S.UI_ApplyLook()`) rebuilds every window with no /reload. Window size and opacity sliders (`opts.alpha`). Chat detail dropdowns.
+  - **Options window (480x560):** tabs General, Sync, Quest status. Window size and opacity sliders (`opts.alpha`). Chat detail dropdowns.
   - **Sync tab:**
     - "You" row (face, name, `S.MyName()`, level, version, race) with Edit, which opens `S.UI_Profile()`.
     - Partner rows: eye, face, name, status word (Online / Offline / Can't tell), "synced Xm ago" (red after a day). The sync on/off toggle lives in the right-click menu.
@@ -150,7 +152,6 @@ Syncs quest logs between any number of partners, compares them, plans what to ca
   - **Sample names:** both previews say Bran.
 - **6.01 to 6.13 (Nov 13, released as 6.13):**
   - **Pop-ups:** the shared confirm/prompt box (`save`) opens centred over `S.activeWin` (the Sterling window last opened or clicked, set in the Raise hook), with its buttons centred along the bottom.
-  - **Flat look (was Navy):** Look dropdown says "Flat (your colours)". `S.Navy(r,g,b)` / `S.NavyWith(panel, r,g,b)` re-colour every navy shade from `opts.navyColor`, keeping its brightness (reds left alone); `opts.navyAccent` replaces the blue accent. `S.FLAT_PRESETS`: 6 matching + 6 contrast pairs, shown as tiles drawn in their own colours, plus Panel / Accent swatches (`S.PickColor`), a live mini-window preview, Apply and Reset. The section sits at the bottom of Options > General and only shows while Look is Flat (`S.UI_FlatShown`).
   - **Tabs (measured in game, Nov 13):** a PanelTabButtonTemplate tab's visible art starts at its button's left edge and stops about 4 short of its right edge (art pieces hang 3 / 7 past the button, with see-through edges). Layout: whole-pixel widths, `vw = floor((W - 18 - 2*(n-1)) / n)`, even space at both ends, button width `vw + 4`, y offset +4 under the window. Set by eye with the author; don't re-derive.
   - **Selected tab glow:** our own texture (`S.FitTabGlow`), anchored to the tab's Left/Right art at (4, -6) and (-8, 5). Don't use the game's hover glow: `PanelTemplates_TabResize` re-sizes it on every layout. Lesson: when lining things up by eye, give the author a live nudge command and bake in his numbers instead of guessing from screenshots.
   - **Fix:** after Apply rebuilds the windows, `S.UI_Update` could fill a tab before it was built (the Sessions "'rest' (a nil value)" error). Unbuilt tabs are built first now.
