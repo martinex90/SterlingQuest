@@ -6,7 +6,7 @@ QA="$(pwd)"
 fail=0
 for t in t_sync t_offline t_pack t_multi t_guide t_smoke t_interop t_resync t_zone \
     t_resize \
-    t_questiereasons t_classquests t_reasonnames t_followclass t_catchuphide t_levelcolor t_zonescroll t_questdetails \
+    t_questiereasons t_classquests t_reasonnames t_followclass t_catchuphide t_sharehide t_levelcolor t_zonescroll t_questdetails \
     t_catchupmap \
     t_catchuppath \
     t_ahead t_online t_newpartner t_twopc t_app t_autopair t_hasapp \

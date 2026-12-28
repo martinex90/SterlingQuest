@@ -2496,12 +2496,25 @@ local function theirDoable(qid, snap, classToken)
     return true
 end
 
--- Quests either of you could share with the other while grouped
+-- Quests either of you could share with the other while grouped. Your two hide options for Catch-up count here too:
+-- unavailable is anything that can't be taken now, low-level goes by the level of the one who'd take it.
+-- out.hidden: how many quests each list lost to them.
 function S.ShareCandidates(partner)
     local snap = S.snaps[partner]
-    local out = { theirs = {}, mine = {} }
+    local out = { theirs = {}, mine = {}, hidden = { theirs = 0, mine = 0 } }
 
     if not snap then return out end
+
+    local hideGrey, hideUnavailable = S.Opt("catchupHideGrey", false), S.Opt("catchupHideUnavailable", false)
+    local myLevel, theirLevel = UnitLevel("player") or 0, snap.level or 0
+    local myRange = hideGrey and greyRange()
+    local theirRange = hideGrey and (askRange(UnitQuestTrivialLevelRange, partner) or myRange)   -- the ranges differ little by level
+
+    -- Adds a quest to a list, unless the options leave it out
+    local function add(list, item, level, range)
+        if (hideUnavailable and not item.ok) or (range and level > 0 and isGrey(item.qid, level, range)) then out.hidden[list] = out.hidden[list] + 1
+        else out[list][#out[list] + 1] = item end
+    end
 
     S.Refresh()
 
@@ -2526,7 +2539,7 @@ function S.ShareCandidates(partner)
                 end
             end
 
-            out.theirs[#out.theirs + 1] = { qid = qid, name = (quest.title and quest.title ~= "" and quest.title) or name(qid), ok = ok, why = why }
+            add("theirs", { qid = qid, name = (quest.title and quest.title ~= "" and quest.title) or name(qid), ok = ok, why = why }, myLevel, myRange)
         end
     end
 
@@ -2539,7 +2552,7 @@ function S.ShareCandidates(partner)
 
                 if questie then ok, why = theirDoable(qid, snap, partnerClass) end
 
-                out.mine[#out.mine + 1] = { qid = qid, name = quest.title or name(qid), ok = ok, why = why }
+                add("mine", { qid = qid, name = quest.title or name(qid), ok = ok, why = why }, theirLevel, theirRange)
             end
         end
     end

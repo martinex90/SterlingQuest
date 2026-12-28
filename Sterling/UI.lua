@@ -2223,12 +2223,12 @@ local function BuildOptions(outer)
     local function catchupChanged()
         if SterlingQuestDB.catchup then local catchup = SterlingQuestDB.catchup; S.CatchupStart(catchup.who, catchup.zone, true) end
 
-        S.UI_Update()
+        S.UI_Update(); S.UI_ShareRefresh()
     end
 
     Row("Catch-up: include quests they only picked up", "catchupLog", false, catchupChanged, "Off: Catch-up only lists quests your partner turned in. On: quests still sitting in their log are added too.")
-    Row("Catch-up: hide low-level (grey) quests", "catchupHideGrey", false, catchupChanged, "On: quests the game shows grey are left out, unless a later part of the chain your partner did isn't grey. Quests in your log always show.")
-    Row("Catch-up: hide unavailable quests", "catchupHideUnavailable", false, catchupChanged, "On: quests you can't take (another class or race, a profession, replaced by another quest...) are left out. Off: listed under Not available to you. Never in the path.")
+    Row("Catch-up: hide low-level (grey) quests", "catchupHideGrey", false, catchupChanged, "On: quests the game shows grey are left out, unless a later part of the chain your partner did isn't grey. Quests in your log always show. Quest sharing in a group leaves them out too: yours go by your partner's level.")
+    Row("Catch-up: hide unavailable quests", "catchupHideUnavailable", false, catchupChanged, "On: quests you can't take (another class or race, a profession, replaced by another quest...) are left out. Off: listed under Not available to you. Never in the path. Quest sharing in a group leaves out whatever can't be taken right now.")
     Row("Catch-up: Shortest Path Forever leads to the next zone", "catchupTrips", true, function() S.Recalc(false) end, "When the next step of a Catch-up path is on another map, Shortest Path Forever shows the way there, with flights and boats. Sterling's arrow takes over again when you arrive. Turn off \"Follow TomTom's arrow\" in its own options, or it works out a new route at every step.")
 
     local r3 = Button(page, "Send my log now", 110); r3:SetPoint("TOPLEFT", 4, y); r3:SetScript("OnClick", function() S.SyncWith(nil, "send") end)
@@ -3570,6 +3570,13 @@ function S.UI_ShareWindow(name)
         row.text:SetText(text); row.text:SetTextColor(S.AR, S.AG, S.AB); row.btn:Hide(); row.tip = nil; row:Show(); y = y - 18
     end
 
+    -- What a heading says when its list is empty
+    local function none(list)
+        if #candidates[list] > 0 then return "" end
+
+        return "  |cff8a93a8(" .. (candidates.hidden[list] > 0 and candidates.hidden[list] .. " hidden" or "nothing") .. ")|r"
+    end
+
     -- A quest row with a button
     local function item(item, btnText, onClick)
         i = i + 1; local row = share.Row(i)
@@ -3587,7 +3594,7 @@ function S.UI_ShareWindow(name)
 
     local MAX = 7
 
-    header(label .. " can share with you" .. (#candidates.theirs == 0 and "  |cff8a93a8(nothing)|r" or ""))
+    header(label .. " can share with you" .. none("theirs"))
 
     for k, their in ipairs(candidates.theirs) do
         if k > MAX then i = i + 1; local row = share.Row(i); row:ClearAllPoints(); row:SetPoint("TOPLEFT", 10, y); row.text:SetText("|cff8a93a8+" .. (#candidates.theirs - MAX) .. " more|r"); row.btn:Hide(); row:Show(); y = y - 18; break end
@@ -3597,7 +3604,7 @@ function S.UI_ShareWindow(name)
 
     y = y - 6
 
-    header("You can share with " .. label .. (#candidates.mine == 0 and "  |cff8a93a8(nothing)|r" or ""))
+    header("You can share with " .. label .. none("mine"))
 
     for k, it in ipairs(candidates.mine) do
         if k > MAX then i = i + 1; local row = share.Row(i); row:ClearAllPoints(); row:SetPoint("TOPLEFT", 10, y); row.text:SetText("|cff8a93a8+" .. (#candidates.mine - MAX) .. " more|r"); row.btn:Hide(); row:Show(); y = y - 18; break end
