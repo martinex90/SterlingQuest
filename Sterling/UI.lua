@@ -2630,6 +2630,15 @@ local function BuildCatchup(page)
 
     page.zoneEmpty = page.zoneBox:CreateFontString(nil, "OVERLAY", S.FONT_SMALL); page.zoneEmpty:SetPoint("CENTER"); page.zoneEmpty:SetWidth(310); page.zoneEmpty:SetTextColor(.5, .55, .65)
 
+    -- without a synced partner: a link to the Sync tab under that text
+    page.toSync = CreateFrame("Button", nil, page.zoneBox); page.toSync:SetPoint("TOP", page.zoneEmpty, "BOTTOM", 0, -4); page.toSync:SetHeight(18)
+    page.toSync.label = page.toSync:CreateFontString(nil, "OVERLAY", S.FONT_SMALL); page.toSync.label:SetPoint("CENTER"); page.toSync.label:SetText("Go to the Sync tab"); page.toSync.label:SetTextColor(1, .82, 0)
+
+    page.toSync:SetWidth((page.toSync.label:GetStringWidth() or 100) + 12); page.toSync:Hide()
+    page.toSync:SetScript("OnClick", function() S.UI_Tab("sync") end)
+    page.toSync:SetScript("OnEnter", function(self) self.label:SetTextColor(1, 1, 1) end)
+    page.toSync:SetScript("OnLeave", function(self) self.label:SetTextColor(1, .82, 0) end)
+
     -- everything under the zone list hangs off it, so it moves along when the list gets taller
     page.summary = page:CreateFontString(nil, "OVERLAY", S.FONT_SMALL); page.summary:SetPoint("TOPLEFT", page.zoneBox, "BOTTOMLEFT", 4, -6); page.summary:SetPoint("RIGHT", -4, 0); page.summary:SetJustifyH("LEFT"); page.summary:SetTextColor(.7, .74, .84); page.summary:SetWordWrap(false)
 
@@ -2893,6 +2902,8 @@ local function UpdateCatchup(page)
 
     page.zoneInfo = nil
 
+    page.toSync:Hide()
+
     local zones = who and S.CatchupZones(who)
     local wider, taller = extraSize()
 
@@ -2909,7 +2920,7 @@ local function UpdateCatchup(page)
     end
 
     if not who then
-        page.zoneEmpty:SetText("Sync with a partner first. Their quests show up here."); page.zoneEmpty:Show()
+        page.zoneEmpty:SetText("Sync with a partner first. Their quests show up here."); page.zoneEmpty:Show(); page.toSync:Show()
         page.summary:SetText(""); page.planEmpty:SetText(""); page.start:SetEnabled(false); page.map:SetEnabled(false); page.stop:SetShown(S.catchupLabel ~= nil)
 
         return

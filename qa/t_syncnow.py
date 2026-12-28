@@ -11,12 +11,12 @@ def check(name, cond, extra=""):
 ACC = 'SterlingQuestAccountDB = { welcomed = true, tour = true, hints = { catchup = true, path = true, sessions = true, sync = true }, told = { Questie = true, TomTom = true } }'
 A, B = "Anna Oakes", "Bea Stone"
 def friends(names): return 'C_FriendList = { GetNumFriends = function() return %d end, GetFriendInfoByIndex = function(i) return { name = ({ %s })[i], connected = true } end }' % (len(names), ", ".join('"%s"' % n for n in names))
-def world(names, done=(185,), log=((188, "a"), (200, "b"))):
+def world(names, done=(185,), log=((188, "a"), (200, "b")), **more):
     # the first one has all the others as partners; each of them has only the first
     sim.reset(); out = []
     for me in names:
         others = names[1:] if me == names[0] else names[:1]
-        kw = {"src": SRC2} if SRC2 and me != names[0] else {}
+        kw = dict(more, src=SRC2) if SRC2 and me != names[0] else more
         out.append(sim.Player(me, list(log), list(done), account=ACC, pre=friends(others), sv='SterlingQuestDB = { opts = { chat_sync = 1 }, partners = { %s } }' % ", ".join('{ name = "%s", on = true }' % o for o in others), **kw))
     sim.pump(400); [p.chat() for p in out]
     return out
@@ -84,5 +84,13 @@ check("Sync all: everyone completes, nobody is called failed too early (%d s)" %
 check("...and their copies are right again", all(knows(p, A, ids[5]) for p in ps[1:]))
 a, b = world([A, B]); a.lua("C_FriendList = { GetNumFriends = function() return 0 end }"); a.L.eval("function(S) S.PartnerOnline = function() return false end end")(a.S); a.chat(); syncall(a)
 check("Sync all with nobody online says so", any("nobody online to sync with" in clean(x) for x in a.chat()))
+# ---------- Catch-up without a synced partner links to the Sync tab
+sim.reset(); n = sim.Player("Ella Marsh", [(188, "a")], [185], account=ACC, questie=True, sv="SterlingQuestDB = { opts = {}, partners = {} }")
+link = lambda p: p.L.eval('function(S) S.UI_Toggle(true); S.UI_Tab("catchup"); S.UI_Update(); return S.UI_Page("catchup").toSync:IsVisible() end')(p.S)
+check("Catch-up with nobody to catch up to: a link to the Sync tab", link(n))
+n.L.eval('function(S) local b = S.UI_Page("catchup").toSync; b:GetScript("OnClick")(b) end')(n.S)
+check("...that opens it", n.L.eval('function(S) return S.UI_CurrentTab() == "sync" and S.UI_Page("sync"):IsVisible() end')(n.S))
+a2, b2 = world([A, B], questie=True); check("no link once a partner has synced", knows(a2, B, 185) and not link(a2))
+check("no Lua errors (link)", n.errors() + a2.errors() == 0)
 check("no Lua errors", a.errors() + b.errors() + sum(p.errors() for p in ps) == 0)
 print("ALL OK" if ok else "SOME FAILED")
