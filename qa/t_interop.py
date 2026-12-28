@@ -17,9 +17,9 @@ sim.pump(15)
 A.chat(); B.chat()
 A.S.SyncWith("Tovak", "full")
 t = 0
-while t < 200 and not any("Full sync complete" in c for c in A.L.globals().CHAT.values()):
+while t < 200 and not any("Sync complete" in c for c in A.L.globals().CHAT.values()):
     sim.pump(1); t += 1
-check("0.2.30 full sync with a 6.29 partner completes (%ds)" % t, any("Full sync complete" in clean(c) for c in A.chat()))
+check("0.2.30 full sync with a 6.29 partner completes (%ds)" % t, any("Sync complete" in clean(c) for c in A.chat()))
 B.chat()
 B.S.SyncWith("Kaelith Emberfall", "full")
 t = 0

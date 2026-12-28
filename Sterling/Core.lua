@@ -1482,8 +1482,8 @@ local function replay(target, since)
 end
 
 ---------------------------------------------------------------------------
--- User-started syncs: one call per button, with "started" and "complete" lines in chat.
--- mode: quick (send mine, ask for theirs), send, receive, full (fresh copies both ways)
+-- Syncs with "started" and "complete" lines in chat.
+-- mode: full (Sync now and new partners: fresh copies both ways) or quick (auto sync: my changes, then ask for theirs)
 ---------------------------------------------------------------------------
 S.pending = S.pending or {}
 
@@ -1494,6 +1494,17 @@ local function partsFor(name)
     end
 end
 
+-- True while a sync's copies are still on their way: ours in the queue, or theirs coming in
+local function stillGoing(name)
+    if S.QueuedMessages() > 0 then return true end
+
+    for k, box in pairs(inbox) do
+        if k:sub(1, #name + 1) == name .. ":" and box.last and GetTime() - box.last < 15 then return true end
+    end
+
+    return false
+end
+
 -- Ends a sync that was waiting, with a chat line saying how it went
 local function finish(name, text, failed)
     local pending = S.pending[name]
@@ -1502,7 +1513,7 @@ local function finish(name, text, failed)
 
     -- short form for the Sync page's "Last" line
     local who = S.PartnerLabel(name)
-    local kind = (pending and pending.mode == "full") and "Full sync" or ((pending and pending.auto) and "Auto sync" or "Sync")
+    local kind = (pending and pending.auto) and "Auto sync" or "Sync"
     local short
 
     if text:find("complete") then short = kind .. " with " .. who .. " complete"
@@ -1538,9 +1549,7 @@ function S.SyncHeard(name, what, detail)
     if what == "confirmed" then pending.confirmed = true
     else pending.got = detail or "already up to date"; if what == "current" then pending.got = "already up to date" end end
     if pending.mode == "full" then
-        if pending.got and pending.confirmed then finish(name, "|cff7ee2a2Full sync complete|r with " .. who .. ": got theirs (" .. pending.got .. "), they confirmed yours.") end
-    elseif pending.mode == "send" then
-        if pending.confirmed then finish(name, "|cff7ee2a2Sync complete|r with " .. who .. ": they have your changes.") end
+        if pending.got and pending.confirmed then finish(name, "|cff7ee2a2Sync complete|r with " .. who .. ": got theirs (" .. pending.got .. "), they confirmed yours.") end
     elseif pending.got then
         finish(name, "|cff7ee2a2Sync complete|r with " .. who .. ": " .. pending.got .. ".")
     end
@@ -1673,16 +1682,11 @@ function S.PrintSyncState()
     P(o .. " sent copies kept for resends")
 end
 
--- auto = started by Sterling itself (login, partner came online, joined a group): quieter in chat.
+-- who = a name or a list of names. auto = started by Sterling itself (login, partner came online, joined a group): quieter in chat.
 function S.SyncWith(who, mode, auto)
     if S.testMode then return end   -- screenshot mode: no syncs start, so nothing shows "Syncing..."
 
-    local names = {}
-
-    if who then names[1] = who
-    else for _, partner in ipairs(S.Partners()) do if partner.on and S.PartnerOnline(partner.name) then names[#names + 1] = partner.name end end end
-    if #names == 0 then if not auto then msg("Sync: nobody online to sync with.") end return end
-
+    local names = type(who) == "table" and who or { who }
     local entries, completed = S.SnapshotPieces()
     local level = UnitLevel("player") or 0
     local lvl = auto and 2 or 1
@@ -1706,31 +1710,32 @@ function S.SyncWith(who, mode, auto)
 
             send("REQ\t" .. S.VERSION, target)
             sendTo(target, true, true, entries, completed, level)
-            say("sync", lvl, "|cfff3c56bFull sync started|r with " .. who2 .. ": asked for their log, sending yours.")
-            S.SyncEvent("Full sync with " .. who2 .. " started")
+            say("sync", lvl, "|cfff3c56bSync started|r with " .. who2 .. ": asked for their log, sending yours.")
+            S.SyncEvent("Sync with " .. who2 .. " started")
         elseif mode == "send" then
             if not sendTo(target, true, false, entries, completed, level) then finish(name, pre .. " with " .. who2 .. ": nothing new to send, they're up to date.") end
             if S.pending[name] then say("sync", lvl, pre .. " started with " .. who2 .. ": sent your changes."); S.SyncEvent(pre .. " with " .. who2 .. " started") end
         else
-            if mode == "quick" then sendTo(target, true, false, entries, completed, level) end
-
+            sendTo(target, true, false, entries, completed, level)
             S.RequestPartner(name)
-            say("sync", lvl, pre .. " started with " .. who2 .. ": " .. (mode == "quick" and "sent your changes, " or "") .. "asked for theirs.")
+            say("sync", lvl, pre .. " started with " .. who2 .. ": sent your changes, asked for theirs.")
             S.SyncEvent(pre .. " with " .. who2 .. " started")
         end
 
-        C_Timer.After(mode == "full" and 60 or 30, function()
+        local function check()
             local pending = S.pending[name]
 
             if not (pending and pending.token == token) then return end
             if S.NotLinked(name) then S.SyncHeard(name, "notp") return end   -- they told us why earlier (they only say it once a minute)
+
+            -- long quest histories, or several partners at once: not a failure while copies are still moving (5 minutes at most)
+            if pending.mode == "full" and GetTime() - pending.at < 300 and stillGoing(name) then C_Timer.After(10, check) return end
 
             local missing = {}
 
             if pending.mode == "full" then
                 if not pending.got then missing[#missing + 1] = "their log never arrived" .. (partsFor(name) and (" (" .. partsFor(name) .. ")") or "") end
                 if not pending.confirmed then missing[#missing + 1] = "they didn't confirm yours" end
-            elseif pending.mode == "send" then missing[1] = "they didn't confirm your changes"
             else missing[1] = "no reply" .. (partsFor(name) and (" (" .. partsFor(name) .. ")") or "") end
             local theirVer = (S.addonVers and S.addonVers[name]) or (S.FindPartner(name) and S.FindPartner(name).ver)
             local vnum = S.BuildOf(theirVer)
@@ -1744,9 +1749,30 @@ function S.SyncWith(who, mode, auto)
                 why = "Their version is unknown. They may be offline, or need 5.37 or newer."
             end
 
-            finish(name, "|cffff9b92" .. (pending.auto and "Auto sync" or "Sync") .. " with " .. who2 .. " didn't finish|r after " .. (pending.mode == "full" and 60 or 30) .. " seconds: " .. table.concat(missing, ", ") .. ". " .. why, true)
-        end)
+            finish(name, "|cffff9b92" .. (pending.auto and "Auto sync" or "Sync") .. " with " .. who2 .. " didn't finish|r after " .. math.floor(GetTime() - pending.at + .5) .. " seconds: " .. table.concat(missing, ", ") .. ". " .. why, true)
+        end
+
+        C_Timer.After(mode == "full" and 60 or 30, check)
     end
+end
+
+-- Sync now: fresh copies both ways with one partner, or with everyone online. One that's still running isn't started again.
+function S.SyncNow(who)
+    local names, busy = {}, nil
+
+    -- Adds a name, unless its sync is still running
+    local function add(name)
+        local pending = S.pending[name]
+
+        if pending and not pending.auto then busy = name else names[#names + 1] = name end
+    end
+
+    if who then add(who)
+    else for _, partner in ipairs(S.Partners()) do if partner.on and S.PartnerOnline(partner.name) then add(partner.name) end end end
+
+    if #names > 0 then S.SyncWith(names, "full")
+    elseif busy then msg("Already syncing with " .. S.PartnerLabel(busy) .. ".")
+    else msg("Sync: nobody online to sync with.") end
 end
 
 ---------------------------------------------------------------------------

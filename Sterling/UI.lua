@@ -1329,16 +1329,14 @@ local function BuildSync(page)
     -- Sync all at the bottom
     page.syncAll = Button(page, "Sync all", 100); page.syncAll:SetPoint("BOTTOM", 0, 0)   -- same baseline as the other tabs' bottom buttons
 
-    page.syncAll:SetScript("OnClick", function(self)
-        S.ShowMenu(
-        {
-            { text = "Sync with everyone online", isTitle = true },
-            { text = "Quick  (send my changes, ask for theirs)", func = function() S.SyncWith(nil, "quick") end },
-            { text = "Send mine  (my changes only)", func = function() S.SyncWith(nil, "send") end },
-            { text = "Get theirs  (ask for their changes)", func = function() S.SyncWith(nil, "receive") end },
-            { text = "Full from the start  (both ways)", func = function() S.SyncWith(nil, "full") end },
-        }, self)
+    page.syncAll:SetScript("OnClick", function() S.SyncNow() end)
+    page.syncAll:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP"); GameTooltip:AddLine("Sync all", 1, 1, 1)
+        GameTooltip:AddLine("Sends whole quest logs again, both ways, with every partner online. Changes already go out by themselves, so you only need this when something looks wrong.", .7, .74, .84, true)
+        GameTooltip:Show()
     end)
+
+    page.syncAll:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
     page.autoNote = page:CreateFontString(nil, "OVERLAY", S.FONT_SMALL); page.autoNote:SetPoint("BOTTOMLEFT", 4, 26); page.autoNote:SetPoint("RIGHT", -4, 0); page.autoNote:SetJustifyH("LEFT"); page.autoNote:SetJustifyV("BOTTOM"); page.autoNote:SetTextColor(.5, .55, .65); page.autoNote:SetWordWrap(true)
 end
@@ -1429,13 +1427,7 @@ function S.UI_PartnerMenu(name)
     local menu =
     {
         { text = label .. (label ~= name and ("  |cff8a93a8" .. name .. "|r") or ""), isTitle = true },
-        { text = "Sync", menuList =
-        {
-            { text = "Quick  (send my changes, ask for theirs)", func = function() S.SyncWith(name, "quick") end },
-            { text = "Send mine  (my changes only)", func = function() S.SyncWith(name, "send") end },
-            { text = "Get theirs  (ask for their changes)", func = function() S.SyncWith(name, "receive") end },
-            { text = "Full from the start  (both ways)", func = function() S.SyncWith(name, "full") end },
-        } },
+        { text = "Sync now", func = function() S.SyncNow(name) end },
         { text = "Offline sync...", func = function() S.UI_Offline(name) end },
         { text = "Compare", disabled = S.snaps[name] == nil, func = function() S.UI_Compare(name) end },
         { text = "Catch up to them", disabled = S.snaps[name] == nil, func = function() S.CatchupPick(name); S.UI_Tab("catchup") end },
@@ -1596,7 +1588,7 @@ local function UpdateSync(page)
     local le = sync.lastEvent
     local waiting
 
-    for name, pending in pairs(S.pending or {}) do waiting = (pending.mode == "full" and "Full sync" or (pending.auto and "Auto sync" or "Sync")) .. " with " .. S.PartnerLabel(name) end
+    for name, pending in pairs(S.pending or {}) do waiting = (pending.auto and "Auto sync" or "Sync") .. " with " .. S.PartnerLabel(name) end
 
     -- live progress: parts of a log coming in or going out, as a percentage plus a thin bar
     local pr = sync.prog

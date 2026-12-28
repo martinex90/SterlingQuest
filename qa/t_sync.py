@@ -19,10 +19,10 @@ sim.pump(15)
 A.chat(); B.chat()
 A.S.SyncWith("Brannoc Ashvale", "full")
 t = 0
-while t < 90 and not any("Full sync complete" in c for c in A.L.globals().CHAT.values()):
+while t < 90 and not any("Sync complete" in c for c in A.L.globals().CHAT.values()):
     sim.pump(1); t += 1
 ac = [clean(c) for c in A.chat()]
-check("full sync completes through ChatThrottleLib", any("Full sync complete" in c for c in ac), ac)
+check("full sync completes through ChatThrottleLib", any("Sync complete" in c for c in ac), ac)
 print("   full sync of 704 finished quests took about %ds of game time" % t)
 check("A holds B's log", A.ev('(function() local n = 0; for _ in pairs(SterlingQuestDB.snaps) do n = n + 1 end return n end)()') == 1)
 nd = A.L.eval('function(S) local n = 0; for _ in pairs(S.snaps["Brannoc Ashvale"].completed) do n = n + 1 end return n end')(A.S)
@@ -59,9 +59,9 @@ B.L.eval('function(S) S.VERSION = 6; S.sync.vers = {}; S.warned = {} end')(B.S);
 sim.LOSS["Brannoc Ashvale"] = 0.3; random.seed(5)
 A.chat(); A.S.SyncWith("Brannoc Ashvale", "full")
 t = 0
-while t < 120 and not any("Full sync complete" in c for c in A.L.globals().CHAT.values()):
+while t < 120 and not any("Sync complete" in c for c in A.L.globals().CHAT.values()):
     sim.pump(1); t += 1
-check("full sync completes with 30%% of parts lost (%ds)" % t, any("Full sync complete" in clean(c) for c in A.chat()))
+check("full sync completes with 30%% of parts lost (%ds)" % t, any("Sync complete" in clean(c) for c in A.chat()))
 sim.LOSS.clear()
 check("no Lua errors", A.errors() == 0 and B.errors() == 0, (A.errors(), B.errors()))
 print("ALL OK" if ok else "SOME FAILED")
