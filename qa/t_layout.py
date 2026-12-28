@@ -3,12 +3,8 @@ import sim, sys, re
 skin = sys.argv[1] if len(sys.argv) > 1 else "wow"
 quiet = "-q" in sys.argv
 SV = '''
-SterlingQuestDB = { opts = { skin = "%s", cb = %s }, sessions = {
-  { id = "a1", name = "Evening in the Glades", char = "Kaelith Emberfall", start = 1794600000, stop = 1794607200, lvl0 = 33, lvl1 = 34, events = { { t = 1794600100, k = "A", q = 1, quest = "Riverglade Cleanup", map = 1500, x = 40.5, y = 60.2, npc = "Warden Tal" }, { t = 1794600900, k = "T", q = 1, quest = "Riverglade Cleanup", map = 1500, x = 40.5, y = 60.2, npc = "Warden Tal" } }, trail = { { t = 1794600000, map = 1500, x = 40, y = 60 } }, zones = { Riverglades = true, ["Stranglethorn Vale"] = true } },
-  { id = "b2", name = "Bran run", char = "Brannoc Ashvale", imported = true, start = 1794500000, stop = 1794504000, events = {}, trail = {}, zones = { Riverglades = true } },
-  { id = "c3", name = "Old one", char = "Kaelith Emberfall", start = 1790000000, stop = 1790004000, events = {}, trail = {}, zones = {} },
-} }
-SterlingQuestAccountDB = { welcomed = true, tour = true, hints = { catchup = true, path = true, sessions = true, sync = true }, told = { Questie = true, TomTom = true } }
+SterlingQuestDB = { opts = { skin = "%s", cb = %s } }
+SterlingQuestAccountDB = { welcomed = true, tour = true, hints = { catchup = true, path = true, sync = true }, told = { Questie = true, TomTom = true } }
 SterlingQuestSyncOut = { format = 1, characters = {} }
 ''' % (skin, "true" if "cb" in sys.argv else "false")
 p = sim.Player("Kaelith Emberfall", [(2, "Fishy Business"), (188, "Tiger Mastery")], [6, 185, 186], level=38, sv=SV, questie=True, tomtom=True)
@@ -47,12 +43,12 @@ def audit(win, name):
     if not quiet: print(pads)
 def do(code): L.eval("function(S) " + code + " end")(S)
 do('S.UI_Toggle(true); SterlingQuestFrame.notice._outsideOK = true')
-for tab in ["catchup", "path", "sessions", "sync"]:
+for tab in ["catchup", "path", "sync"]:
     do(f'S.UI_Tab("{tab}"); S.UI_Update()')
     audit("SterlingQuestFrame", "main/" + tab)
 # the same tabs in a window dragged as big as it goes
 do('SterlingQuestDB.opts.mainW, SterlingQuestDB.opts.mainH = 560, 768')
-for tab in ["catchup", "path", "sessions", "sync"]:
+for tab in ["catchup", "path", "sync"]:
     do(f'S.UI_Tab("{tab}"); S.UI_Update(); S.UI_Update()')
     audit("SterlingQuestFrame", "big main/" + tab)
 do('SterlingQuestDB.opts.mainW, SterlingQuestDB.opts.mainH = nil, nil; S.UI_Update()')
@@ -78,13 +74,11 @@ do('SterlingQuestMenu1:Hide(); S.CatchupPick("Brannoc Ashvale"); S.UI_Page("catc
 do('S.CatchupStart("Brannoc Ashvale", "all"); S.UI_Tab("path"); S.UI_Update()'); audit("SterlingQuestFrame", "main/path all zones, busy")
 sim.pump(2); do('S.UI_Update()'); audit("SterlingQuestFrame", "main/path all zones")
 do('S.CatchupStart("Brannoc Ashvale", 500); S.UI_Update()')
-do('S.RecordStart("test"); S.UI_Update()'); audit("SterlingQuestFrame", "main/path recording")
 do('SterlingQuestDB.opts.expanded = false; S.UI_Update()'); audit("SterlingQuestFrame", "main/path small")
-do('S.RecordStop(); SterlingQuestSaveFrame:Hide(); S.UI_Update()'); audit("SterlingQuestFrame", "main/path small idle")
 do('SterlingQuestDB.opts.expanded = true; S.UI_Update()')
 do('S.UI_Tab("sync"); S.UI_Update()')
 do('S.UI_Options()')
-for t in ["general", "sync", "status", "record"]:
+for t in ["general", "sync", "status"]:
     do(f'for _, f in ipairs(FRAMES) do if rawget(f, "ShowTab") and rawget(f, "sections") and f:IsVisible() then f.ShowTab("{t}") end end')
     audit("SterlingQuestOptions", "options/" + t)
 do('SterlingQuestOptions:Hide(); S.UI_Compare("Brannoc Ashvale")'); audit("SterlingQuestCompare", "compare")
@@ -99,18 +93,18 @@ do('SterlingQuestEveryone:Hide(); S.UI_Offline("Brannoc Ashvale")'); audit("Ster
 do('for _, f in ipairs(FRAMES) do if f._text == "Make string" then f:Click() end end'); audit("SterlingQuestOffline", "offline (made)")
 do('S.UI_Offline("Tovak")'); audit("SterlingQuestOffline", "offline (no key)")
 do('SterlingQuestOffline:Hide(); S.UI_Help("start")'); audit("SterlingQuestHelp", "help/start")
-for k in ["sync", "offline", "catchup", "path", "record", "status", "trouble", "credits"]:
+for k in ["sync", "offline", "catchup", "path", "status", "trouble", "credits"]:
     do(f'S.UI_Help("{k}")'); audit("SterlingQuestHelp", "help/" + k)
 do('SterlingQuestHelp:Hide(); S.UI_Welcome()'); audit("SterlingQuestWelcome", "welcome")
 do('S.TourStart()'); audit("SterlingQuestCoach", "tour 1"); audit("SterlingQuestFrame", "main/tour1")
 do('SterlingQuestCoach.next:Click()'); audit("SterlingQuestCoach", "tour 2")
 do('SterlingQuestCoach.next:Click()'); audit("SterlingQuestCoach", "tour 3")
 do('SterlingQuestCoach.next:Click()')
-do('SterlingQuestAccountDB.hints = {}; S.UI_Tab("sessions")'); audit("SterlingQuestCoach", "tip sessions")
+do('SterlingQuestAccountDB.hints = {}; S.UI_Tab("catchup"); S.UI_Tab("path")'); audit("SterlingQuestCoach", "tip path")
 do('SterlingQuestCoach:Hide()')
 do('S.UI_ShowExport("log")'); audit("SterlingQuestBoxFrame", "export")
 do('S.UI_ShowImport()'); audit("SterlingQuestBoxFrame", "import")
-do('SterlingQuestBoxFrame:Hide(); S.UI_Confirm("Clear the path?", "Stops following and removes the arrow. Your sessions and check-offs stay saved; you can start it again any time.", "Clear", function() end)'); audit("SterlingQuestSaveFrame", "confirm")
+do('SterlingQuestBoxFrame:Hide(); S.UI_Confirm("Clear the path?", "Stops following and removes the arrow. You can start it again any time.", "Clear", function() end)'); audit("SterlingQuestSaveFrame", "confirm")
 do('S.UI_Prompt("Nickname for Brannoc Ashvale", "Only you see this. It replaces their name everywhere in Sterling on your screen.", "", "Save", function() end)'); audit("SterlingQuestSaveFrame", "prompt")
 do('SterlingQuestSaveFrame:Hide(); S.UI_InvitePrompt("Verylongnameperson", "123456")'); audit("SterlingQuestInvite", "invite")
 do('SterlingQuestInvite.no:Click(); S.UI_ShareAsk("Brannoc Ashvale", 188)'); audit("SterlingQuestShareAsk", "share ask")

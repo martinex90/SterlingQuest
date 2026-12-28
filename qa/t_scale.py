@@ -7,7 +7,7 @@ def check(name, cond, extra=""):
     global ok
     print(("PASS " if cond else "FAIL ") + name + (("  " + str(extra)) if extra and not cond else ""))
     if not cond: ok = False
-ACC = 'SterlingQuestAccountDB = { welcomed = true, tour = true, hints = { catchup = true, path = true, sessions = true, sync = true }, told = { Questie = true, TomTom = true } }'
+ACC = 'SterlingQuestAccountDB = { welcomed = true, tour = true, hints = { catchup = true, path = true, sync = true }, told = { Questie = true, TomTom = true } }'
 P = sim.Player("Kaelith Emberfall", account=ACC)
 L, S = P.L, P.S
 def do(code): return L.eval("function(S) " + code + " end")(S)

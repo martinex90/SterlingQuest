@@ -8,7 +8,7 @@ def check(name, cond, extra=""):
     print(("PASS " if cond else "FAIL ") + name + (("  " + str(extra)) if extra and not cond else ""))
     if not cond: ok = False
 def clean(t): return re.sub(r"\|c\w{8}|\|r", "", str(t))
-ACC = 'SterlingQuestAccountDB = { welcomed = true, tour = true, hints = { catchup = true, path = true, sessions = true, sync = true }, told = { Questie = true, TomTom = true } }'
+ACC = 'SterlingQuestAccountDB = { welcomed = true, tour = true, hints = { catchup = true, path = true, sync = true }, told = { Questie = true, TomTom = true } }'
 P = sim.Player("Kaelith Emberfall", [(305, "In My Log")], [6], level=38, account=ACC, questie=True, tomtom=True)
 L, S = P.L, P.S
 def do(code): return L.eval("function(S) " + code + " end")(S)
@@ -45,7 +45,7 @@ def rows():
 def pins():
     r = do('''local out = {}
 local function walk(f) for _, c in ipairs(f._children) do if c._shown then if rawget(c, "list") and rawget(c, "num") then
-    local q = {}; for _, e in ipairs(c.list) do q[#q + 1] = e.q end
+    local q = {}; for _, mark in ipairs(c.list) do q[#q + 1] = mark.place.qid end
     out[#out + 1] = { text = c.num:GetText(), alpha = c:GetAlpha(), lit = c.glow:IsShown(), quests = q, pin = c } end; walk(c) end end end
 if SterlingQuestMapViewer and SterlingQuestMapViewer:IsShown() then walk(SterlingQuestMapViewer) end
 return out''')
@@ -104,7 +104,6 @@ do('S.ReadCompleted = function() return { [6] = true, [301] = true } end; S.comp
 n2 = rows()
 check("a quest you finish leaves the map and the numbers follow the list", 301 not in n2 and pin(301) is None and pin(302) and pin(302)["text"] == str(n2[302]), (n2, pins()))
 check("the zoom stays", "zoom" in str(do('return SterlingQuestMapViewer.sub:GetText()')), do('return SterlingQuestMapViewer.sub:GetText()'))
-check("nothing is saved as a session", do('return #SterlingQuestDB.sessions') == 0)
 do('local p = S.UI_Page("catchup"); p.zone = 600; p.manual = true; S.UI_Update()'); sim.pump(1)
 check("picking another zone in the list moves the map there", pin(310) is not None and "Riverpaw" in str(do('return SterlingQuestMapViewer.title:GetText()')), (pins(), do('return SterlingQuestMapViewer.title:GetText()')))
 do('SterlingQuestFrame:Hide()'); do('S.UI_Update()')

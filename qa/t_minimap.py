@@ -5,7 +5,7 @@ def check(name, cond, extra=""):
     global ok
     print(("PASS " if cond else "FAIL ") + name + (("  " + str(extra)) if extra and not cond else ""))
     if not cond: ok = False
-ACC = 'SterlingQuestAccountDB = { welcomed = true, tour = true, hints = { catchup = true, path = true, sessions = true, sync = true }, told = { Questie = true, TomTom = true } }'
+ACC = 'SterlingQuestAccountDB = { welcomed = true, tour = true, hints = { catchup = true, path = true, sync = true }, told = { Questie = true, TomTom = true } }'
 R = sim.Player("Kaelith Emberfall", [(188, "a")], [185], account=ACC)
 def at(ang):
     R.L.eval('function(S, ang) SterlingQuestDB.minimapAngle = ang; S.MinimapPlace() end')(R.S, ang)

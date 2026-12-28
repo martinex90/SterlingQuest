@@ -902,9 +902,6 @@ local function outOfReach(qid, depth, memo)
     return why
 end
 
--- Why you can never take this quest ("wrong class", "needs a profession"...), or nil. Pass the same memo for many quests.
-function S.QuestOutOfReach(qid, memo) return outOfReach(qid, 0, memo or {}) end
-
 -- The first earlier quest this one needs that you haven't done, or nil
 local function firstMissing(qid)
     local pre = Q(qid, "preQuestSingle"); local grp = Q(qid, "preQuestGroup")
@@ -915,7 +912,7 @@ local function firstMissing(qid)
 end
 
 -- Would Catch-up list this quest under "Not available to you"? The same steps S.CatchupPlan takes: not in your log, and
--- either out of reach, or not above your level, not doable and not waiting on an earlier quest. memo as for S.QuestOutOfReach.
+-- either out of reach, or not above your level, not doable and not waiting on an earlier quest. Pass the same memo for many quests.
 function S.CatchupUnavailable(qid, memo, myLevel)
     if S.log[qid] then return false end
     if outOfReach(qid, 0, memo or {}) then return true end
@@ -1698,11 +1695,22 @@ function S.CatchupBusy()
     if job and job.show then return job.text, job.going end
 end
 
+-- A spot on a map as a place in the world: its continent and position in yards
+local function worldPos(map, x, y)
+    if not (C_Map and C_Map.GetWorldPosFromMapPos and CreateVector2D) then return nil end
+
+    local ok, continent, spot = pcall(C_Map.GetWorldPosFromMapPos, map, CreateVector2D(x / 100, y / 100))
+
+    if not ok or not continent then return nil end
+
+    return continent, spot and spot.x, spot and spot.y
+end
+
 -- A stop's spot with its place in the world in yards, so spots in two zones can be compared
 local function placeOf(sp)
     if not (sp and sp.map and sp.x) then return nil end
 
-    local continent, wx, wy = S.WorldPos(sp.map, sp.x, sp.y)
+    local continent, wx, wy = worldPos(sp.map, sp.x, sp.y)
 
     return { map = sp.map, x = sp.x, y = sp.y, continent = continent, wx = wx, wy = wy }
 end
@@ -1807,7 +1815,7 @@ local function skipped(all, going)
     for i, step in ipairs(going and S.steps or {}) do
         local q = step.qid and SterlingQuestDB.manual[i] and all.byQ[step.qid]
 
-        if q and not S.StepSatisfied(step, i) then
+        if q and not S.StepSatisfied(step) then
             if step.kind == "pickup" and q.pick then stops[q.pick] = true
             elseif step.kind == "do" and q.doit then stops[q.doit] = true
             else closed[q] = true; any = true end
@@ -2216,14 +2224,12 @@ local function startAll(partner, quiet, keep, first)
             return
         end
 
-        SterlingQuestDB.following = nil
         SterlingQuestDB.catchup = { who = partner, zone = S.ALL_ZONES, name = "all zones" }
         S.catchupLabel = "Catching up to " .. S.CatchupLabel(partner) .. " in all zones"
         legNow = nil
 
         S.SetLegs(legs)
 
-        if S.MapSetSession then S.MapSetSession(nil) end
         if quiet then return end
 
         local left = #all.left
@@ -2441,13 +2447,11 @@ function S.CatchupStart(partner, zoneKey, quiet)
 
     if cache[partner] then cache[partner].after = nil end
 
-    SterlingQuestDB.following = nil
     SterlingQuestDB.catchup = { who = partner, zone = zoneKey, name = plan.zone.name }
     S.catchupLabel = "Catching up to " .. S.CatchupLabel(partner) .. " in " .. plan.zone.name
 
     S.SetLegs({ leg })
 
-    if S.MapSetSession then S.MapSetSession(nil) end
     if not quiet then
         local later = #left == 1 and " 1 quest stays out until you've done the one it needs." or (" %d quests stay out until you've done the ones they need."):format(#left)
 
@@ -2462,7 +2466,7 @@ end
 function S.CatchupRestore()
     local catchup = SterlingQuestDB.catchup
 
-    if not catchup or SterlingQuestDB.following or S.catchupLabel then return end
+    if not catchup or S.catchupLabel then return end
     if not S.HasQuestie() then return end
     if not S.CatchupStart(catchup.who, catchup.zone, true) then SterlingQuestDB.catchup = nil; S.catchupLabel = nil end
 end

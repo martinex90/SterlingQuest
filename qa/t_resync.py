@@ -5,7 +5,7 @@ def check(name, cond, extra=""):
     global ok
     print(("PASS " if cond else "FAIL ") + name + (("  " + str(extra)) if extra and not cond else ""))
     if not cond: ok = False
-ACC = 'SterlingQuestAccountDB = { welcomed = true, tour = true, hints = { catchup = true, path = true, sessions = true, sync = true }, told = { Questie = true, TomTom = true } }'
+ACC = 'SterlingQuestAccountDB = { welcomed = true, tour = true, hints = { catchup = true, path = true, sync = true }, told = { Questie = true, TomTom = true } }'
 A = sim.Player("Kaelith Emberfall", [(188, "Tiger Mastery")], [185, 186] + list(range(2000, 2600)), account=ACC)
 B = sim.Player("Brannoc Ashvale", [(200, "Raptor Mastery")], [185] + list(range(1000, 1600)), account=ACC)
 A.S.AddPartner("Brannoc Ashvale", True); B.S.AddPartner("Kaelith Emberfall", True)

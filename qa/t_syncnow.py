@@ -8,7 +8,7 @@ def check(name, cond, extra=""):
     global ok
     print(("PASS " if cond else "FAIL ") + name + (("  " + str(extra)) if extra and not cond else ""))
     if not cond: ok = False
-ACC = 'SterlingQuestAccountDB = { welcomed = true, tour = true, hints = { catchup = true, path = true, sessions = true, sync = true }, told = { Questie = true, TomTom = true } }'
+ACC = 'SterlingQuestAccountDB = { welcomed = true, tour = true, hints = { catchup = true, path = true, sync = true }, told = { Questie = true, TomTom = true } }'
 A, B = "Anna Oakes", "Bea Stone"
 def friends(names): return 'C_FriendList = { GetNumFriends = function() return %d end, GetFriendInfoByIndex = function(i) return { name = ({ %s })[i], connected = true } end }' % (len(names), ", ".join('"%s"' % n for n in names))
 def world(names, done=(185,), log=((188, "a"), (200, "b")), **more):

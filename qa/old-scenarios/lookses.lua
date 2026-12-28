@@ -11,16 +11,16 @@ S.Safe = function(what, fn, ...) local ok, e = pcall(fn, ...); if not ok then sn
 
 SlashCmdList.STERLINGQUEST("")
 
-for _, k in ipairs({ "sessions", "sync", "path", "catchup" }) do
+for _, k in ipairs({ "sync", "path", "catchup" }) do
     S.UI_Tab(k)
 
     SterlingQuestDB.opts.skin = "navy"; S.UI_ApplyLook()
 
-    S.UI_Tab("sessions"); S.UI_Tab("sync"); S.UI_Tab("path"); S.UI_Tab("catchup"); S.UI_Tab(k)
+    S.UI_Tab("sync"); S.UI_Tab("path"); S.UI_Tab("catchup"); S.UI_Tab(k)
 
     SterlingQuestDB.opts.skin = "wow"; S.UI_ApplyLook()
 
-    S.UI_Tab("sessions"); S.UI_Tab("sync"); S.UI_Tab("path"); S.UI_Tab("catchup")
+    S.UI_Tab("sync"); S.UI_Tab("path"); S.UI_Tab("catchup")
 end
 
 print("look switches done, snags:", snag)

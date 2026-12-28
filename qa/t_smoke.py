@@ -9,7 +9,7 @@ def check(name, cond, extra=""):
 for skin, cb in (("wow", False), ("navy", False), ("wow", True)):
     sim.reset()
     SV = open(_os.path.join(QA, "t_layout.py")).read().split("SV = '''")[1].split("''' % ")[0] % (skin, "true" if cb else "false")
-    SV = SV.replace('SterlingQuestAccountDB = { welcomed = true, tour = true, hints = { catchup = true, path = true, sessions = true, sync = true }, told = { Questie = true, TomTom = true } }', '')
+    SV = SV.replace('SterlingQuestAccountDB = { welcomed = true, tour = true, hints = { catchup = true, path = true, sync = true }, told = { Questie = true, TomTom = true } }', '')
     P = sim.Player("Kaelith Emberfall", [(2, "Fishy Business"), (188, "Tiger Mastery")], [6, 185, 186], level=38, sv=SV, questie=True, tomtom=(skin == "wow"))
     L, S = P.L, P.S
     def do(code): return L.eval("function(S) " + code + " end")(S)
@@ -22,12 +22,12 @@ for skin, cb in (("wow", False), ("navy", False), ("wow", True)):
       S.sync.vers = { ["Brannoc Ashvale"] = 6, Tovak = 6, Bran = 5 }''')
     sim.pump(12)
     do('''S.UI_Toggle(true)
-      for _, tab in ipairs({ "path", "sessions", "sync", "catchup" }) do S.UI_Tab(tab); S.UI_Update() end
+      for _, tab in ipairs({ "path", "sync", "catchup" }) do S.UI_Tab(tab); S.UI_Update() end
       S.CatchupStart("Brannoc Ashvale", 500)
       S.UI_Options(); S.UI_Compare("Brannoc Ashvale"); S.UI_PartnerInfo("Brannoc Ashvale"); S.UI_ShareWindow("Brannoc Ashvale"); S.UI_Profile(); S.UI_AddPartner(); S.UI_Everyone()
       S.UI_Offline("Brannoc Ashvale"); S.UI_Help("start"); S.UI_Welcome(); S.UI_ShowExport("log"); S.UI_ShowImport()''')
     res = do('''
-      local skip = { ["Empty the trash"] = true, ["Reset check-offs"] = true, ["Remove"] = true, ["Delete"] = true, ["Stop"] = true, ["Record"] = true, ["Reset counters"] = true, ["Stop following"] = true, ["Sure?"] = true, ["Discard"] = true, ["Apply"] = true, ["Reset"] = true, ["Clear"] = true }
+      local skip = { ["Reset check-offs"] = true, ["Remove"] = true, ["Delete"] = true, ["Reset counters"] = true, ["Stop following"] = true, ["Sure?"] = true, ["Discard"] = true, ["Apply"] = true, ["Reset"] = true, ["Clear"] = true }
       local n, bad, msgs = 0, 0, {}
       local seen = {}
       for round = 1, 2 do
@@ -88,7 +88,6 @@ for skin, cb in (("wow", False), ("navy", False), ("wow", True)):
       local real = S.ShowMenu
       S.ShowMenu = function(items, anchor, level) real(items, anchor, level); if not level or level == 1 then runMenu(items, 0) end end
       for _, name in ipairs({ "Brannoc Ashvale", "Tovak", "Bran" }) do local okc, e = pcall(S.UI_PartnerMenu, name); if not okc then msgs[#msgs + 1] = tostring(e) end end
-      for _, sess in ipairs(SterlingQuestDB.sessions) do local okc, e = pcall(S.UI_SessionMenu, sess); if not okc then msgs[#msgs + 1] = tostring(e) end end
       for _, f in ipairs(FRAMES) do if f._kind == "Button" and rawget(f, "arrow") and rawget(f, "Refresh") and f._scripts.OnClick then local okc, e = pcall(f._scripts.OnClick, f); if not okc then msgs[#msgs + 1] = tostring(e) end end end
       S.ShowMenu = real
       return n .. " menu items run; failed " .. #msgs .. (#msgs > 0 and ("\\n" .. table.concat(msgs, "\\n")) or "")''')
@@ -96,10 +95,10 @@ for skin, cb in (("wow", False), ("navy", False), ("wow", True)):
     sim.pump(10)
     snags = [clean(c) for c in P.chat() if "snag" in c]
     check("[%s] no snags, no Lua errors" % skin, not snags and P.errors() == 0, (snags[:4], P.errors()))
-    # reset all settings
-    do('SterlingQuestDB.opts.scale = 1.3; SterlingQuestDB.opts.cb = true; SterlingQuestDB.opts.skin = "navy"; SterlingQuestDB.pos = { SterlingQuestFrame = { "CENTER", "CENTER", 5, 5 } }; SterlingQuestDB.sync = false')
-    np = P.ev('#SterlingQuestDB.partners'); ns = P.ev('#SterlingQuestDB.sessions')
+    # reset all settings (the clicks above left the corner held down: let go of it first)
+    do('SterlingQuestFrame.grip._scripts.OnMouseUp(SterlingQuestFrame.grip, "LeftButton"); SterlingQuestDB.opts.scale = 1.3; SterlingQuestDB.opts.cb = true; SterlingQuestDB.opts.skin = "navy"; SterlingQuestDB.pos = { SterlingQuestFrame = { "CENTER", "CENTER", 5, 5 } }; SterlingQuestDB.sync = false')
+    np = P.ev('#SterlingQuestDB.partners')
     do('S.ResetSettings()')
-    check("[%s] Reset all settings: options and positions cleared, partners and sessions kept" % skin, P.ev('next(SterlingQuestDB.opts) == nil or (SterlingQuestDB.opts.expanded ~= nil and SterlingQuestDB.opts.cb == nil)') and P.ev('SterlingQuestDB.sync == true') and P.ev('#SterlingQuestDB.partners') == np and P.ev('#SterlingQuestDB.sessions') == ns and do('return S.WowSkin()'))
+    check("[%s] Reset all settings: options and positions cleared, partners kept" % skin, P.ev('next(SterlingQuestDB.opts) == nil or (SterlingQuestDB.opts.expanded ~= nil and SterlingQuestDB.opts.cb == nil)') and P.ev('SterlingQuestDB.sync == true') and P.ev('#SterlingQuestDB.partners') == np and do('return S.WowSkin()'))
     check("[%s] still no errors after reset" % skin, P.errors() == 0, P.errors())
 print("ALL OK" if ok else "SOME FAILED")

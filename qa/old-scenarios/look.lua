@@ -8,7 +8,7 @@ print("wow:", S.WowSkin(), S.AR)
 
 SterlingQuestDB.opts.skin = "navy"; print("apply navy:", pcall(S.UI_ApplyLook), S.WowSkin(), S.AR)
 
-for _, t in ipairs({ "sync", "catchup", "path", "sessions" }) do print(t, pcall(function() S.UI_Tab(t); S.UI_Update() end)) end
+for _, t in ipairs({ "sync", "catchup", "path" }) do print(t, pcall(function() S.UI_Tab(t); S.UI_Update() end)) end
 
 SterlingQuestDB.opts.skin = "wow"; print("apply wow:", pcall(S.UI_ApplyLook), S.WowSkin(), S.AR)
 

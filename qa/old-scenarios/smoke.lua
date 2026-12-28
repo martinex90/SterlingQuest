@@ -10,7 +10,7 @@ S.snaps["Tovak"] = { log = {}, completed = {}, seq = 1, at = time() - 3 * 86400,
 
 S.UI_Toggle(true)
 
-for _, tab in ipairs({ "path", "sessions", "sync", "catchup" }) do S.UI_Tab(tab); S.UI_Update() end
+for _, tab in ipairs({ "path", "sync", "catchup" }) do S.UI_Tab(tab); S.UI_Update() end
 
 S.UI_Options(); S.UI_Compare("Brannoc Ashvale"); S.UI_PartnerInfo("Brannoc Ashvale"); S.UI_ShareWindow("Brannoc Ashvale")
 
@@ -20,10 +20,10 @@ local p = S.UI_OptionsPage
 local optPage
 
 for _, f in ipairs(FRAMES) do if rawget(f, "ShowTab") and rawget(f, "sections") then optPage = f end end
-for _, k in ipairs({ "general", "sync", "status", "record" }) do print("opt tab " .. k, pcall(optPage.ShowTab, k)) end
+for _, k in ipairs({ "general", "sync", "status" }) do print("opt tab " .. k, pcall(optPage.ShowTab, k)) end
 
 -- click every button that has an OnClick, except destructive ones
-local skip = { ["Empty the trash"] = true, ["Reset check-offs"] = true, ["Remove"] = true, ["Delete"] = true, ["Stop"] = true, ["Record"] = true, ["Reset counters"] = true, ["Stop following"] = true, ["Sure?"] = true, ["Discard"] = true, ["Apply"] = true }
+local skip = { ["Reset check-offs"] = true, ["Remove"] = true, ["Delete"] = true, ["Reset counters"] = true, ["Stop following"] = true, ["Sure?"] = true, ["Discard"] = true, ["Apply"] = true }
 local n, bad = 0, 0
 
 for _, f in ipairs(FRAMES) do
@@ -76,7 +76,7 @@ for _, st in ipairs({ "tooltip", "section", "plain", "bar", "thick", "thin", "in
 print("log styles ok")
 
 -- slash commands
-for _, c in ipairs({ "", "options", "compare", "sessions", "sync", "status", "help", "partner Brannoc Ashvale", "journal Brannoc Ashvale" }) do local ok, e = pcall(SlashCmdList.STERLINGQUEST, c); if not ok then print("SLASH FAIL /st " .. c .. ": " .. e) end end
+for _, c in ipairs({ "", "options", "compare", "sync", "status", "help", "partner Brannoc Ashvale", "journal Brannoc Ashvale" }) do local ok, e = pcall(SlashCmdList.STERLINGQUEST, c); if not ok then print("SLASH FAIL /st " .. c .. ": " .. e) end end
 
 print("slash ok")
 print("profile window:", pcall(S.UI_Profile), pcall(S.UI_Update))

@@ -1,5 +1,5 @@
 -- Sterling: unexplored-area map textures for the old world (Kalimdor and Eastern Kingdoms), keyed by zone (uiMapID).
--- Data derived from Leatrix Maps (Leatrix) reveal tables; used here so the playback map shows the whole zone.
+-- Data derived from Leatrix Maps (Leatrix) reveal tables; used here so Sterling's maps show the whole zone.
 local _, S = ...
 
 S.Reveal =

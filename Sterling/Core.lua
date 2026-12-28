@@ -1,4 +1,4 @@
--- Sterling 3: quest state, compare, live sync, and the path engine that follows a recorded session.
+-- Sterling 3: quest state, compare, live sync, and the path engine.
 local ADDON, S = ...
 
 Sterling = S
@@ -25,7 +25,7 @@ end
 -- Areas: sync, tooltip. Old debug_<area> toggles count as full.
 S.CHAT_LEVELS = { [0] = "Quiet", [1] = "Simple", [2] = "Advanced", [3] = "Full" }
 
--- How much chat an area (sync, record...) is set to show: 0 quiet to 3 everything
+-- How much chat an area (sync, tooltip) is set to show: 0 quiet to 3 everything
 function S.ChatLevel(area)
     local o = SterlingQuestDB and SterlingQuestDB.opts
 
@@ -189,7 +189,7 @@ local function questieName(qid)
     if ok2 and type(name) == "string" and name ~= "" then return name end
 end
 
--- Remember a quest name for good (SavedVariables), from any log or session we see.
+-- Remember a quest name for good (SavedVariables), from any quest log we see.
 function S.LearnName(qid, name)
     if not qid or not name or name == "" or name:find("^Quest #") then return end
 
@@ -323,24 +323,6 @@ function S.Profile()
     if not profile.color then profile.color = "gold" end
 
     return profile
-end
-
--- Someone else's look (from sync or a session), falling back to sensible defaults.
-function S.LookFor(name, sess)
-    local prof = S.profiles and S.profiles[name]
-    local nick = S.Nickname and S.Nickname(name)
-
-    if nick then
-        local base = prof or (sess and { race = sess.race, color = sess.color }) or {}
-
-        return { name = nick, race = base.race or "Troll", color = base.color or "gold", female = base.female }
-    end
-
-    if prof then return prof end
-    if sess and sess.race then return { name = sess.display or sess.char, race = sess.race, color = sess.color or "gold", female = sess.female } end
-    if name == UnitName("player") or S.IsMe(name) then return S.Profile() end
-
-    return { name = name, race = "Troll", color = "gold" }
 end
 
 -- Where you are: map id and x, y on it
@@ -550,23 +532,9 @@ function S.ParseSnapshot(str)
     return snap
 end
 
--- Import anything: a session string or a quest-log snapshot.
+-- Import a quest-log string. An offline sync string opens its own window.
 function S.ImportString(str)
     str = (str or ""):gsub("^%s+", ""):gsub("%s+$", "")
-
-    if str:sub(1, 4) == "SES1" then
-        local sess, err = S.DecodeSession(str)
-
-        if not sess then msg("Couldn't read that session: " .. tostring(err)) return end
-
-        sess.imported = true
-
-        S.AddSession(sess)
-        msg(("Imported %s's session \"%s\" (%s, %d events)."):format(sess.char, sess.name, S.Duration(sess), #sess.events))
-        S.FollowSession(sess, true)
-
-        return
-    end
 
     if str:sub(1, 5) == "STO1:" then
         -- an offline sync string: it has its own window (parts, signature, who it's from)
@@ -645,7 +613,7 @@ function S.Diff()
 end
 
 ---------------------------------------------------------------------------
--- Live sync (quest snapshot + sessions on request)
+-- Live sync
 ---------------------------------------------------------------------------
 -- One addon message carries at most 255 bytes. A part is "KIND<tab>id<tab>i<tab>n<tab>" (up to 20 bytes) plus
 -- this much of the text, so every message stays inside the limit and ChatThrottleLib accepts it.
@@ -782,12 +750,12 @@ local function sameName(a, b)
     return squash(a) == squash(b)
 end
 
-S.sync = { sent = 0, recv = 0, bytesOut = 0, bytesIn = 0, snapsIn = 0, snapsOut = 0, sessIn = 0, sessOut = 0, per = {} }
+S.sync = { sent = 0, recv = 0, bytesOut = 0, bytesIn = 0, snapsIn = 0, snapsOut = 0, per = {} }
 
 -- Per-partner counters (persisted). bump("Brannoc", "sent", 1); for a group key every enabled partner in the group is credited.
 local function perStat(name)
     SterlingQuestDB.syncStats = SterlingQuestDB.syncStats or {}
-    SterlingQuestDB.syncStats[name] = SterlingQuestDB.syncStats[name] or { sent = 0, recv = 0, bytesOut = 0, bytesIn = 0, snapsOut = 0, deltasOut = 0, snapsIn = 0, deltasIn = 0, acks = 0, replays = 0, resyncs = 0, sessIn = 0, sessOut = 0 }
+    SterlingQuestDB.syncStats[name] = SterlingQuestDB.syncStats[name] or { sent = 0, recv = 0, bytesOut = 0, bytesIn = 0, snapsOut = 0, deltasOut = 0, snapsIn = 0, deltasIn = 0, acks = 0, replays = 0, resyncs = 0 }
 
     return SterlingQuestDB.syncStats[name]
 end
@@ -813,7 +781,7 @@ end
 
 -- Same counters since login or /reload (not saved): S.SessionStat(name)
 function S.SessionStat(name)
-    S.sync.per[name] = S.sync.per[name] or { sent = 0, recv = 0, bytesOut = 0, bytesIn = 0, snapsOut = 0, deltasOut = 0, snapsIn = 0, deltasIn = 0, acks = 0, replays = 0, resyncs = 0, sessIn = 0, sessOut = 0 }
+    S.sync.per[name] = S.sync.per[name] or { sent = 0, recv = 0, bytesOut = 0, bytesIn = 0, snapsOut = 0, deltasOut = 0, snapsIn = 0, deltasIn = 0, acks = 0, replays = 0, resyncs = 0 }
 
     return S.sync.per[name]
 end
@@ -1011,8 +979,6 @@ function S.SetNickname(name, nick)
     SterlingQuestDB.nicknames = SterlingQuestDB.nicknames or {}
     nick = nick and nick:gsub("[|^:;,~]", ""):gsub("^%s+", ""):gsub("%s+$", "") or ""
     SterlingQuestDB.nicknames[name] = (nick ~= "" and nick:sub(1, 16)) or nil
-
-    if S.ViewerRedraw then S.ViewerRedraw() end
 end
 
 -- Eye on the Sync page: show this partner in tooltips and the quest log (default on).
@@ -1160,8 +1126,6 @@ function S.Targets()
 
     return list
 end
-
-local function channel() local t = S.Targets()[1]; if t then return t.chan, t.target end end
 
 -- Messages waiting to go out (ours plus anything handed to ChatThrottleLib and not yet sent).
 local waiting, handed = 0, 0   -- handed: every message ever queued this session (for "sending N messages" lines)
@@ -1888,14 +1852,6 @@ function S.Broadcast(force, full, only)
     end
 end
 
--- Sends a recorded session to your partners
-function S.SendSession(sess)
-    if not sess then msg("No such session.") return end
-    if not channel() then msg("Nobody to send to: add a partner in the Sync tab, and be online at the same time.") return end
-
-    sendChunked("SESS", S.EncodeSession(sess)); S.sync.sessOut = S.sync.sessOut + 1; for _, t in ipairs(S.Targets()) do bump(t.key, "sessOut") end; msg("Sent session \"" .. sess.name .. "\".")
-end
-
 S.warned = {}
 
 -- Warns once in chat when a partner's Sterling can't sync with yours
@@ -2480,10 +2436,87 @@ function S.AppPacket(p, body, key)
     return packed
 end
 
+-- A number as short text for S.Serialize
+local function numStr(v)
+    if v % 1 == 0 and v > -1e15 and v < 1e15 then return ("%.0f"):format(v) end
+
+    local t = tostring(v)
+
+    if tonumber(t) == v then return t end
+
+    return ("%.17g"):format(v)
+end
+
+-- table -> text, exactly (every key, value and type)
+local function ser(v, out)
+    local t = type(v)
+
+    if t == "table" then
+        out[#out + 1] = "{"
+
+        local n = #v
+
+        for i = 1, n do ser(v[i], out) end
+
+        out[#out + 1] = "|"
+
+        for k, x in pairs(v) do
+            if not (type(k) == "number" and k >= 1 and k <= n and k % 1 == 0) and x ~= nil then ser(k, out); ser(x, out) end
+        end
+
+        out[#out + 1] = "}"
+    elseif t == "number" then out[#out + 1] = "n" .. numStr(v) .. ";"
+    elseif t == "string" then out[#out + 1] = "s" .. #v .. ":" .. v
+    elseif t == "boolean" then out[#out + 1] = v and "T" or "F"
+    else out[#out + 1] = "Z" end
+end
+
+-- Reads one value back from a serialized table, and where the next one starts
+local function de(str, i)
+    local c = str:sub(i, i)
+
+    if c == "n" then
+        local j = str:find(";", i, true)
+
+        return tonumber(str:sub(i + 1, j - 1)), j + 1
+    elseif c == "s" then
+        local j = str:find(":", i, true)
+        local len = tonumber(str:sub(i + 1, j - 1))
+
+        return str:sub(j + 1, j + len), j + len + 1
+    elseif c == "T" then return true, i + 1
+    elseif c == "F" then return false, i + 1
+    elseif c == "Z" then return nil, i + 1
+    elseif c == "{" then
+        local t, n = {}, 0
+
+        i = i + 1
+
+        while str:sub(i, i) ~= "|" do
+            local v; v, i = de(str, i); n = n + 1; t[n] = v
+        end
+
+        i = i + 1
+
+        while str:sub(i, i) ~= "}" do
+            local k, v; k, i = de(str, i); v, i = de(str, i)
+
+            if k ~= nil then t[k] = v end
+        end
+
+        return t, i + 1
+    end
+
+    error("bad packed data at " .. i)
+end
+
+function S.Serialize(v) local out = {}; ser(v, out); return table.concat(out) end
+function S.Deserialize(str) local v = de(str, 1); return v end
+
 -- The copy for our own other PCs: the order quests were finished in (timestamps), and nicknames.
 -- Each PC only knows the quests finished on it (Questie's journey is saved per PC), so both lists merge.
 function S.AppSelfPacket()
-    local lib = LD(); if not lib or not S.Serialize then return nil end
+    local lib = LD(); if not lib then return nil end
     local done = S.DoneTimes() or {}
     local nick = {}
 
@@ -2711,7 +2744,7 @@ S.VerAbove = verAbove
 
 -- Merges your other PC's finished quests and nicknames from the Companion app
 local function applySelf(data)
-    local lib = LD(); if not lib or not S.Deserialize then return false end
+    local lib = LD(); if not lib then return false end
     local okD, bin = pcall(lib.DecodeForPrint, lib, data); if not okD or not bin then return false end
     local okZ, raw = pcall(lib.DecompressDeflate, lib, bin); if not okZ or type(raw) ~= "string" then return false end
     local sum, tag, ser = raw:match("^(%x+)\n(S1)\n(.*)$")
@@ -3766,7 +3799,6 @@ local function onAddonMessage(prefix, text, chan, sender)
             pr.female = (face == "f") or nil
             SterlingQuestDB.profiles = SterlingQuestDB.profiles or {}; SterlingQuestDB.profiles[short] = pr
 
-            if S.ViewerRedraw then S.ViewerRedraw() end
             if S.UI_Update then S.UI_Update() end
         end
 
@@ -3792,8 +3824,6 @@ local function onAddonMessage(prefix, text, chan, sender)
         end
 
         SterlingQuestDB.profiles = SterlingQuestDB.profiles or {}; SterlingQuestDB.profiles[short] = S.profiles[short]
-
-        if S.ViewerRedraw then S.ViewerRedraw() end
 
         return
     end
@@ -3979,17 +4009,6 @@ local function onAddonMessage(prefix, text, chan, sender)
         if S.SyncHeard then S.SyncHeard(short, "delta", a1 .. (a1 == 1 and " change" or " changes")) end
 
         S.UI_Update()
-    elseif kind == "SESS" then
-        local sess = S.DecodeSession(whole)
-
-        if sess then
-            sess.imported = true
-            S.sync.sessIn = S.sync.sessIn + 1; S.sync.lastSessIn = time(); bump(short, "sessIn")
-
-            S.AddSession(sess)
-            msg(("%s sent you the session \"%s\" (%s). Open Sessions to follow it."):format(short, sess.name, S.Duration(sess)))
-            S.UI_Update()
-        end
     end
 end
 
@@ -4002,7 +4021,7 @@ if ChatFrame_AddMessageEventFilter then
 end
 
 ---------------------------------------------------------------------------
--- Path engine: steps come from a followed session
+-- Path engine: the steps of a Catch-up path
 ---------------------------------------------------------------------------
 S.legs, S.steps = {}, {}
 
@@ -4074,101 +4093,11 @@ end
 local function inLog(qid) return S.log[qid] ~= nil end
 local function logComplete(qid) local quest = S.log[qid]; return quest and quest.complete end
 
--- Is this objective finished in your quest log?
-local function objectiveDone(qid, text)
-    if not (qid and text) then return nil end
-
-    local quest = S.log[qid]
-
-    if not quest then return nil end
-
-    local objs
-
-    if C_QuestLog and C_QuestLog.GetQuestObjectives then
-        local ok, o = pcall(C_QuestLog.GetQuestObjectives, qid); if ok then objs = o end
-    end
-
-    if not objs and GetNumQuestLeaderBoards and quest.index then
-        objs = {}
-
-        for i = 1, (GetNumQuestLeaderBoards(quest.index) or 0) do
-            local t, _, fin = GetQuestLogLeaderBoard(i, quest.index); objs[i] = { text = t, finished = fin }
-        end
-    end
-
-    if type(objs) ~= "table" then return nil end
-
-    local want = text:lower():gsub("%s*%d+%s*/%s*%d+%s*$", ""):gsub("^%s+", "")
-
-    for _, objective in ipairs(objs) do
-        local have = (objective.text or ""):lower():gsub("%s*%d+%s*/%s*%d+%s*$", ""):gsub(":%s*$", "")
-
-        if have ~= "" and (have:find(want, 1, true) or want:find(have, 1, true)) then return objective.finished and true or false end
-    end
-end
-
--- Are you standing close to this step's spot?
-local function nearby(step)
-    if not (step.map and step.x) then return false end
-
-    local map, x, y = S.PlayerPos()
-
-    if map ~= step.map then return false end
-
-    local dx, dy = x - step.x, y - step.y
-
-    return (dx * dx + dy * dy) < 1.0
-end
-
--- Is this step already done (quest turned in, picked up, objective finished, place reached)?
-function S.StepSatisfied(step, i)
-    local k = step.kind
-
-    if k == "turnin" then return S.IsFlaggedDone(step.qid)
-    elseif k == "pickup" then return inLog(step.qid) or S.IsFlaggedDone(step.qid)
-    elseif k == "deliver" then return S.IsFlaggedDone(step.qid)
-    elseif k == "do" then return logComplete(step.qid) or S.IsFlaggedDone(step.qid)
-    elseif k == "objective" then
-        local v = objectiveDone(step.qid, step.text)
-
-        if v ~= nil then return v end
-
-        return logComplete(step.qid) or S.IsFlaggedDone(step.qid)
-    elseif k == "ding" then return (UnitLevel("player") or 0) >= step.level
-    elseif k == "skip" then return not inLog(step.qid)
-    elseif k == "flight" or k == "ride" or k == "hearth" then
-        -- done once you're at the destination (never just for standing at the flight master or dock)
-        local dest = { map = step.dmap or step.map, x = step.dx or step.x, y = step.dy or step.y }
-
-        if step.subzone and ((GetSubZoneText() or "") == step.subzone) then return true end
-        if nearby(dest) then return true end
-        if k ~= "flight" then local here = S.PlayerPos(); if here and here == dest.map then return true end end
-
-        for j = i + 1, math.min(i + 3, #S.steps) do
-            local nextStep = S.steps[j]
-
-            if nextStep.qid and S.StepSatisfied(nextStep, j) then return true end
-        end
-
-        return false
-    elseif k == "note" or k == "travel" or k == "dungeon" then
-        if k == "dungeon" and IsInInstance and IsInInstance() then
-            local name = GetInstanceInfo and GetInstanceInfo()
-
-            if name and step.text and name == step.text then return true end
-        end
-
-        if step.subzone and ((GetSubZoneText() or "") == step.subzone or (GetZoneText() or "") == step.subzone) then return true end
-        if nearby(step) then return true end
-
-        for j = i + 1, math.min(i + 3, #S.steps) do
-            local nextStep = S.steps[j]
-
-            if nextStep.qid and S.StepSatisfied(nextStep, j) then return true end
-        end
-
-        return false
-    end
+-- Is this step already done (quest picked up, objectives finished, turned in)?
+function S.StepSatisfied(step)
+    if S.IsFlaggedDone(step.qid) then return true end
+    if step.kind == "pickup" then return inLog(step.qid)
+    elseif step.kind == "do" then return logComplete(step.qid) end
 
     return false
 end
@@ -4176,7 +4105,7 @@ end
 -- The first step that isn't done yet
 function S.CurrentIndex()
     for i, step in ipairs(S.steps) do
-        if not SterlingQuestDB.manual[i] and not S.StepSatisfied(step, i) then return i end
+        if not SterlingQuestDB.manual[i] and not S.StepSatisfied(step) then return i end
     end
 
     return #S.steps + 1
@@ -4206,11 +4135,6 @@ function S.SetWaypoint(step)
     -- pick up and turn in: the giver first, then (once it's in your log) the turn-in NPC
     if step.kind == "deliver" and step.tmap and inLog(step.qid) then step = { map = step.tmap, x = step.tx, y = step.ty } end
 
-    -- once you're in the air (or for a hearth), point at where you're going instead of where you left from
-    if step.dmap and step.dx and ((UnitOnTaxi and UnitOnTaxi("player")) or step.kind == "hearth") then
-        step = { map = step.dmap, x = step.dx, y = step.dy }
-    end
-
     if TomTom and TomTom.AddWaypoint then
         local ok, uid = pcall(TomTom.AddWaypoint, TomTom, step.map, step.x / 100, step.y / 100,
             { title = title, persistent = false, minimap = true, world = true, crazy = true, from = "Sterling Quest Sync" })
@@ -4228,24 +4152,18 @@ function S.SetWaypoint(step)
     end
 end
 
-S.KIND_LABEL = { turnin = "Turn in", pickup = "Pick up", deliver = "Pick up and turn in", ["do"] = "Do", objective = "Objective", skip = "Skip",
-                 travel = "Travel", flight = "Flight", ride = "Ride", hearth = "Hearth", dungeon = "Dungeon", ding = "Level", note = "Note" }
+-- Takes the path away, and its arrow
+function S.StopFollowing()
+    S.CatchupClear(); S.SetLegs({}); S.ClearWaypoint()
+end
+
+S.KIND_LABEL = { turnin = "Turn in", pickup = "Pick up", deliver = "Pick up and turn in", ["do"] = "Do", none = "Path", done = "Done" }
+
 -- The step's text for chat and the Path card
 function S.StepLabel(step)
     if not step then return "all caught up" end
 
-    local k = step.kind
-
-    if k == "ding" then return "Reach level " .. step.level end
-    if k == "objective" then return step.text and (step.text .. " (" .. (step.quest or "") .. ")") or ("Objective for " .. (step.quest or "a quest")) end
-    if k == "dungeon" then return "Ran " .. (step.text or "a dungeon") end
-    if k == "note" then return "Note: " .. (step.text or "") end
-    if k == "flight" then return step.from and ("Fly from " .. step.from .. " to " .. (step.text or "")) or ("Fly to " .. (step.text or "")) end
-    if k == "ride" then return "Boat or zeppelin" .. (step.from and (" from " .. step.from) or "") .. " to " .. (step.text or "") end
-    if k == "hearth" then return ((step.from == "Hearthstone" or not step.from) and "Hearth to " or (step.from .. " to ")) .. (step.text or "") end
-    if k == "travel" then return "Travel: " .. (step.text or step.subzone or "") end
-
-    return (S.KIND_LABEL[k] or k) .. " " .. (step.quest or "") .. (step.npc and (" (" .. step.npc .. ")") or "")
+    return (S.KIND_LABEL[step.kind] or step.kind) .. " " .. (step.quest or "") .. (step.npc and (" (" .. step.npc .. ")") or "")
 end
 
 local lastPhase = false
@@ -4253,7 +4171,6 @@ local lastPhase = false
 -- Reads the quest log again and moves the path on when steps got done
 function S.Recalc(announce)
     if not S.Safe("quest log", S.Refresh) then return end
-    if S.RecordTick then S.Safe("recording", S.RecordTick, "questlog") end
 
     local i = S.CurrentIndex()
 
@@ -4300,7 +4217,7 @@ end
 S.WORKS_WITH =
 {
     { key = "Questie", name = "Questie", adds = "Catch-up, quest names, status on quest givers",
-        chat = "Questie isn't installed. Sterling still syncs and records, but the Catch-up tab and status on quest givers need Questie." },
+        chat = "Questie isn't installed. Sterling still syncs, but the Catch-up tab and status on quest givers need Questie." },
     { key = "TomTom", name = "TomTom", adds = "the arrow to your next step",
         chat = "TomTom isn't installed, so the next step is marked with the game's own map pin instead of an arrow." },
     { key = "ShortestPathForever", name = "Shortest Path Forever", adds = "the way to the next zone" },
@@ -4330,26 +4247,26 @@ function S.WorksWithNote()
     end
 end
 
--- Back to how a fresh install behaves. Partners, quest data and sessions are never touched.
+-- Back to how a fresh install behaves. Partners and quest data are never touched.
 function S.ResetSettings()
     SterlingQuestDB.opts = {}
     SterlingQuestDB.pos = nil
     SterlingQuestDB.sync, SterlingQuestDB.path = true, true
-    SterlingQuestDB.hideMinimap, SterlingQuestDB.hideMinimapTrail, SterlingQuestDB.minimapAngle = nil, nil, nil
+    SterlingQuestDB.hideMinimap, SterlingQuestDB.minimapAngle = nil, nil
 
     if S.ThemeInit then S.ThemeInit() end
     if S.UI_ApplyLook then S.UI_ApplyLook() end
     if SterlingQuestMinimapButton then SterlingQuestMinimapButton:Show() end
     if S.UpdateQuestLogStatus then pcall(S.UpdateQuestLogStatus) end
 
-    msg("Settings are back to their defaults. Your partners, quest data and sessions are untouched.")
+    msg("Settings are back to their defaults. Your partners and quest data are untouched.")
 end
 
 local frame = CreateFrame("Frame")
 
 for _, ev in ipairs({ "ADDON_LOADED", "PLAYER_ENTERING_WORLD", "PLAYER_LEAVING_WORLD", "QUEST_LOG_UPDATE", "QUEST_ACCEPTED", "QUEST_TURNED_IN",
-    "QUEST_REMOVED", "PLAYER_LEVEL_UP", "ZONE_CHANGED", "ZONE_CHANGED_NEW_AREA", "ZONE_CHANGED_INDOORS", "PLAYER_CONTROL_GAINED",
-    "PLAYER_CONTROL_LOST", "PLAYER_DEAD", "CHAT_MSG_ADDON", "CHAT_MSG_SYSTEM", "GROUP_ROSTER_UPDATE", "FRIENDLIST_UPDATE", "GUILD_ROSTER_UPDATE", "PLAYER_LOGOUT" }) do
+    "QUEST_REMOVED", "PLAYER_LEVEL_UP", "ZONE_CHANGED", "ZONE_CHANGED_NEW_AREA", "ZONE_CHANGED_INDOORS",
+    "CHAT_MSG_ADDON", "CHAT_MSG_SYSTEM", "GROUP_ROSTER_UPDATE", "FRIENDLIST_UPDATE", "GUILD_ROSTER_UPDATE", "PLAYER_LOGOUT" }) do
     frame:RegisterEvent(ev)
 end
 
@@ -4365,7 +4282,6 @@ frame:SetScript("OnEvent", function(_, ev, a1, a2, a3, a4)
         SterlingDB = nil
         SterlingQuestDB = SterlingQuestDB or {}
         SterlingQuestDB.manual = SterlingQuestDB.manual or {}
-        SterlingQuestDB.sessions = SterlingQuestDB.sessions or {}
         SterlingQuestDB.opts = SterlingQuestDB.opts or {}
 
         -- account-wide: things you only need to see once whichever character you're on (welcome, tour, hints)
@@ -4425,21 +4341,14 @@ frame:SetScript("OnEvent", function(_, ev, a1, a2, a3, a4)
 
         if S.ThemeInit then S.ThemeInit() end
 
-        S.Safe("recording", S.RecordInit)
         S.Safe("window", S.UI_Init)
-
-        if S.MapInit then S.Safe("map", S.MapInit) end
 
         return
     end
 
     if ev == "CHAT_MSG_ADDON" then if not S.IsSecret(a1, a2, a3, a4) then onAddonMessage(a1, a2, a3, a4) end return end
     if ev == "CHAT_MSG_SYSTEM" then if S.SyncSystemMessage and not S.IsSecret(a1) then pcall(S.SyncSystemMessage, a1) end return end
-    if ev == "PLAYER_LOGOUT" then if S.testMode then S.TestModeOff(true) end; S.Safe("saving your progress for the Companion app", S.AppOutbox); S.RecordFlush(); if S.PackFlush then S.Safe("packing", S.PackFlush) end return end
-    if S.RecordEvent then S.Safe("recording", S.RecordEvent, ev, a1, a2) end
-    if (ev == "PLAYER_CONTROL_LOST" or ev == "PLAYER_CONTROL_GAINED") and SterlingQuestDB.path then
-        C_Timer.After(1.5, function() local step = S.steps[S.CurrentIndex()]; if step and step.dmap then S.Safe("waypoint", S.SetWaypoint, step) end end)
-    end
+    if ev == "PLAYER_LOGOUT" then if S.testMode then S.TestModeOff(true) end; S.Safe("saving your progress for the Companion app", S.AppOutbox) return end
 
     if ev == "PLAYER_ENTERING_WORLD" then
         if not S.appRead then S.appRead = true; C_Timer.After(2, function() S.Safe("reading new progress from the Companion app", S.AppInbox) end) end
@@ -4448,7 +4357,8 @@ frame:SetScript("OnEvent", function(_, ev, a1, a2, a3, a4)
             -- who is already here, noted now: alone at login there may be no roster event until a partner joins
             S.inGroupWith = S.inGroupWith or partnersInGroup()
 
-            if SterlingQuestDB.following then S.FollowSession(S.FindSession(SterlingQuestDB.following), false) end
+            -- following a recorded session is gone: whoever still was starts without a path, and without its check-offs
+            if SterlingQuestDB.following then SterlingQuestDB.following = nil; wipe(SterlingQuestDB.manual) end
 
             -- your name is certain by now (it can be missing while the addon first loads): drop yourself if listed
             for i = #S.Partners(), 1, -1 do
@@ -4539,7 +4449,7 @@ frame:SetScript("OnEvent", function(_, ev, a1, a2, a3, a4)
         C_Timer.After(1, function() S.Safe("catch-up zone", S.UI_ZoneChanged) end)
     end
 
-    if ev == "PLAYER_CONTROL_GAINED" or ev == "PLAYER_CONTROL_LOST" or ev == "PLAYER_DEAD" or ev == "PLAYER_LEAVING_WORLD" then return end
+    if ev == "PLAYER_LEAVING_WORLD" then return end
     if throttle then return end
 
     throttle = true
@@ -4592,168 +4502,6 @@ local FAKE =
 local STV = { 185, 186, 187, 188, 189, 190, 191, 192, 193, 194, 195, 196, 197, 568, 569, 572, 581, 582, 583, 584, 585, 586, 587, 596, 629 }
 local FAKE_MYDONE = { 185, 190, 194, 583 }   -- "your" finished quests while it's on, so Catch-up has plenty to show
 
--- Test mode sessions are drawn on the classic Stranglethorn Vale map, the one real recordings use there
-local STV_MAP = 1434
-
--- Places in Stranglethorn (x, y on that map), taken from real recordings and Questie
-local GROMGOL = { 32.5, 29.3 }
-local NIMBOYA = { 32.3, 27.9 }
-local KINWEELAY = { 32.0, 28.2 }
-local KRAZEK = { 27.0, 77.2 }
-
--- The flight between Grom'gol and Booty Bay, the way the taxi actually flies it
-local FLIGHT_TO_BB = { { 31.5, 28.4 }, { 30.7, 30.2 }, { 32.7, 33.3 }, { 34.5, 34.0 }, { 38.8, 40.5 }, { 36.7, 49.6 }, { 33.4, 50.5 }, { 32.3, 52.2 }, { 30.7, 68.0 }, { 28.9, 69.5 }, { 27.6, 74.4 }, { 27.4, 76.9 } }
-
--- Test mode: one made-up session built like a real recording. The route is a list of stops ({ x, y }, plus
--- ev = events that happen there, fly = flown to, jump = arrived by hearth); the trail walks from stop to stop
--- in short straight stretches with a little sway, the way a thinned real trail looks
-local function sess(now, id, name, char, startAgo, mins, lvl0, lvl1, route, imported)
-    local start = now - startAgo
-    local session = { id = id, name = name, start = start, stop = start + mins * 60, char = char, realm = "", lvl0 = lvl0, lvl1 = lvl1, events = {}, trail = {}, zones = { ["Stranglethorn Vale"] = true }, race = "Troll", color = "teal", display = char:match("^(%S+)"), imported = imported }
-
-    -- time is shared out by distance walked; a flight counts as a short walk, a hearth as none
-    local cost, total = {}, 0
-
-    for i = 2, #route do
-        local a, b = route[i - 1], route[i]
-        local d = math.sqrt((b[1] - a[1]) ^ 2 + (b[2] - a[2]) ^ 2)
-
-        cost[i] = b.jump and 1 or (b.fly and d * .25 or d)
-        total = total + cost[i]
-    end
-
-    local perUnit = mins * 60 / math.max(1, total)
-    local t = start
-    local seed = 0
-
-    local function point(x, y, brk)
-        session.trail[#session.trail + 1] = { t = math.floor(t), map = STV_MAP, x = math.floor(x * 10 + .5) / 10, y = math.floor(y * 10 + .5) / 10, brk = brk }
-    end
-
-    for i, stop in ipairs(route) do
-        if i == 1 then
-            point(stop[1], stop[2])
-        else
-            local a = route[i - 1]
-            local dt = cost[i] * perUnit
-
-            if stop.jump then
-                t = t + dt
-
-                point(stop[1], stop[2], true)
-            else
-                -- a point every 2.5 or so, nudged sideways a little so the line doesn't look ruled
-                local d = math.sqrt((stop[1] - a[1]) ^ 2 + (stop[2] - a[2]) ^ 2)
-                local steps = math.max(1, math.floor(d / 2.5))
-                local nx, ny = -(stop[2] - a[2]) / math.max(d, .01), (stop[1] - a[1]) / math.max(d, .01)
-
-                for k = 1, steps do
-                    local f = k / steps
-
-                    seed = seed + 1
-
-                    local sway = (k < steps and not stop.fly) and math.sin(seed * 2.3) * .45 or 0
-
-                    t = t + dt / steps
-
-                    point(a[1] + (stop[1] - a[1]) * f + nx * sway, a[2] + (stop[2] - a[2]) * f + ny * sway)
-                end
-            end
-        end
-
-        for j, event in ipairs(stop.ev or {}) do
-            local copy = { t = math.floor(t) + (j - 1) * 25, map = STV_MAP, x = stop[1], y = stop[2] }
-
-            for k, v in pairs(event) do copy[k] = v end
-
-            session.events[#session.events + 1] = copy
-        end
-    end
-
-    session.stop = math.floor(t) + 120   -- a little after the last event
-
-    return session
-end
-
--- A route's stops for a flight from Grom'gol to Booty Bay, ending with what happens on landing
-local function flightToBootyBay(landing)
-    local stops = {}
-
-    for i, p in ipairs(FLIGHT_TO_BB) do stops[i] = { p[1], p[2], fly = true } end
-
-    stops[#stops].ev = landing
-
-    return stops
-end
-
--- Joins route pieces into one list
-local function route(...)
-    local out = {}
-
-    for _, piece in ipairs({ ... }) do
-        if piece[1] and type(piece[1]) == "table" then
-            for _, stop in ipairs(piece) do out[#out + 1] = stop end
-        else
-            out[#out + 1] = piece
-        end
-    end
-
-    return out
-end
-
--- Two recorded sessions and one from a partner, built like real ones (events plus a trail), all in Stranglethorn
-local function fakeSessions(now)
-    local function at(place, ev) return { place[1], place[2], ev = ev } end
-
-    -- Ruins of north Stranglethorn where the tigers and panthers are, and the raptor hills south of Grom'gol
-    local tigers = { { 31.2, 24.4 }, { 31.5, 19.4 }, { 32.6, 18.9 }, { 33.4, 17.6 }, { 32.7, 16.4 }, { 33.9, 15.8 }, { 34.8, 16.9 }, { 34.1, 18.2 }, { 35.2, 18.8 }, { 34.4, 19.9 } }
-    local panthers = { { 31.2, 24.4 }, { 31.5, 19.4 }, { 30.6, 16.1 }, { 29.4, 14.6 }, { 30.3, 13.2 }, { 29.2, 12.1 }, { 30.4, 11.0 }, { 31.3, 12.4 }, { 30.1, 13.9 }, { 28.9, 13.4 } }
-    local raptors = { { 33.6, 31.8 }, { 34.6, 34.4 }, { 33.5, 36.1 }, { 34.7, 37.3 }, { 33.8, 38.7 }, { 35.4, 39.2 }, { 35.9, 37.6 }, { 34.9, 36.0 } }
-
-    local function walk(list, last) local out = {} for i, p in ipairs(list) do out[i] = { p[1], p[2] } end out[#out].ev = last return out end
-    local function back(list) local out = {} for i = #list - 1, 1, -1 do out[#out + 1] = { list[i][1], list[i][2] } end return out end
-
-    local mine = route(
-        at(NIMBOYA, { { k = "A", q = 186, quest = "Tiger Mastery", npc = "Nimboya" }, { k = "A", q = 191, quest = "Panther Mastery", npc = "Nimboya" }, { k = "A", q = 195, quest = "Raptor Mastery", npc = "Nimboya" } }),
-        walk(tigers, { { k = "O", q = 186, quest = "Tiger Mastery", text = "Stranglethorn Tiger: 10/10" } }),
-        back(tigers),
-        at({ 31.6, 25.6 }, { { k = "L", lvl = 42 } }),
-        at(NIMBOYA, { { k = "T", q = 186, quest = "Tiger Mastery", npc = "Nimboya" } }),
-        at(KINWEELAY, { { k = "A", q = 584, quest = "Bloodscalp Clan Heads", npc = "Kin'weelay" } }),
-        walk(panthers, { { k = "O", q = 191, quest = "Panther Mastery", text = "Panther: 10/10" } }),
-        back(panthers),
-        at(NIMBOYA, { { k = "T", q = 191, quest = "Panther Mastery", npc = "Nimboya" } }),
-        at(GROMGOL),
-        flightToBootyBay({ { k = "F", text = "Booty Bay", from = "Grom'gol", fmap = STV_MAP, fx = GROMGOL[1], fy = GROMGOL[2] } }),
-        at(KRAZEK, { { k = "L", lvl = 43 } }))
-
-    local errands = route(
-        at({ 27.4, 76.9 }),
-        at(KRAZEK, { { k = "A", q = 587, quest = "Up to Snuff", npc = "Krazek" } }),
-        at({ 26.7, 76.8 }), at({ 28.0, 76.5 }), at({ 27.1, 77.6 }),
-        at(KRAZEK, { { k = "T", q = 587, quest = "Up to Snuff", npc = "Krazek" } }),
-        { GROMGOL[1], GROMGOL[2] - .4, jump = true, ev = { { k = "H", text = "Grom'gol" } } },
-        at(KINWEELAY, { { k = "A", q = 596, quest = "Bloody Bone Necklaces", npc = "Kin'weelay" } }))
-
-    local elder = { { 31.2, 24.4 }, { 31.5, 19.4 }, { 34.2, 18.3 }, { 35.8, 14.8 }, { 37.1, 13.6 }, { 36.3, 15.4 }, { 37.5, 16.2 }, { 38.4, 14.9 }, { 37.2, 14.6 } }
-
-    local brans = route(
-        at(NIMBOYA, { { k = "A", q = 187, quest = "Tiger Mastery", npc = "Nimboya" }, { k = "A", q = 192, quest = "Panther Mastery", npc = "Nimboya" }, { k = "A", q = 196, quest = "Raptor Mastery", npc = "Nimboya" } }),
-        walk(elder, { { k = "O", q = 187, quest = "Tiger Mastery", text = "Elder Stranglethorn Tiger: 10/10" } }),
-        back(elder),
-        at(NIMBOYA, { { k = "T", q = 187, quest = "Tiger Mastery", npc = "Nimboya" }, { k = "A", q = 581, quest = "Hunt for Yenniku", npc = "Nimboya" } }),
-        walk(raptors),
-        back(raptors),
-        at(NIMBOYA, { { k = "T", q = 192, quest = "Panther Mastery", npc = "Nimboya" }, { k = "T", q = 196, quest = "Raptor Mastery", npc = "Nimboya" } }))
-
-    return
-    {
-        sess(now, "test-1", "Grom'gol loop", FAKE_ME.char, 2 * 3600, 95, 41, 43, mine),
-        sess(now, "test-2", "Booty Bay errands", FAKE_ME.char, 26 * 3600, 48, 40, 41, errands),
-        sess(now, "test-3", "Bran's route", "Brannoc Ashvale", 5 * 3600, 70, 42, 44, brans, true),
-    }
-end
-
 local real = nil
 
 -- Test mode: a made-up partner's quest log in the same shape as a real one
@@ -4773,7 +4521,6 @@ end
 -- Test mode on: swaps every saved table for a copy filled with made-up data
 function S.TestModeOn()
     if S.testMode then return end
-    if S.IsRecording and S.IsRecording() then msg("Stop the recording first (test mode would lose it).") return end
 
     local now = time()
 
@@ -4783,7 +4530,7 @@ function S.TestModeOn()
     local db = deepCopy(SterlingQuestDB)
 
     db.partners, db.snaps, db.profiles, db.nicknames, db.favs, db.favsChange = {}, {}, {}, {}, {}, nil
-    db.sessions, db.trash, db.path, db.manual, db.following, db.catchup, db.recording = {}, {}, nil, {}, nil, nil, nil
+    db.path, db.manual, db.catchup = nil, {}, nil
     db.appPairs, db.appCodes, db.offline, db.removedG, db.otherDone = {}, {}, {}, {}, {}
     db.profile = { name = FAKE_ME.name, race = FAKE_ME.race, color = FAKE_ME.color }
     db.myFullName = FAKE_ME.char
@@ -4921,12 +4668,12 @@ function S.TestModeOn()
 
     S.Refresh()
 
-    -- sessions, a followed one on the Path tab and the map, and Catch-up on Bran
-    for _, ss in ipairs(fakeSessions(now)) do table.insert(db.sessions, ss) end
-
+    -- Catch-up on Bran, and a path in Stranglethorn on the Path tab
     S.catchupWho = "Brannoc Ashvale"
 
-    if S.FollowSession then S.Safe("test mode path", S.FollowSession, db.sessions[3], false) end
+    S.StopFollowing()
+
+    if S.HasQuestie and S.HasQuestie() then S.Safe("test mode path", S.CatchupStart, "Brannoc Ashvale", 33, true) end
 
     msg("|cfff3c56bTest mode on: nothing is saved or sent.|r /st testmode again or /reload to leave it.")
 
@@ -4949,7 +4696,7 @@ function S.TestModeOff(quiet)
 
     S.testMode, real = nil, nil
 
-    -- your real path, check-offs and map session back as they were
+    -- your real path and check-offs back as they were
     S.Refresh()
 
     S.catchupLabel, S.catchupWho = r.catchupLabel, r.catchupWho
@@ -4959,8 +4706,6 @@ function S.TestModeOff(quiet)
     SterlingQuestDB.manual = SterlingQuestDB.manual or {}
 
     for k, v in pairs(r.manual) do SterlingQuestDB.manual[k] = v end
-
-    if S.MapSetSession then S.Safe("test mode off", S.MapSetSession, S.FindSession and S.FindSession(SterlingQuestDB.following) or nil) end
 
     S.Recalc(false)
 
@@ -4983,13 +4728,10 @@ SlashCmdList.STERLINGQUEST = function(input)
 
     if cmd == "" or cmd == "show" then S.UI_Toggle(true)
     elseif cmd == "hide" then S.UI_Toggle(false)
-    elseif cmd == "rec" or cmd == "record" or cmd == "start" then S.RecordStart(rest ~= "" and rest or nil)
-    elseif cmd == "stop" then S.RecordStop()
-    elseif cmd == "sessions" then S.UI_Toggle(true); S.UI_Tab("sessions")
-    elseif cmd == "export" then S.UI_ShowExport(rest)
+    elseif cmd == "export" then S.UI_ShowExport()
     elseif cmd == "import" then S.UI_ShowImport()
     elseif cmd == "diff" or cmd == "compare" then S.UI_Compare()
-    elseif cmd == "map" or cmd == "play" then S.MapToggle()
+    elseif cmd == "map" then S.UI_PathMap()
     elseif cmd == "add" then if S.UI_AddPartner then S.UI_AddPartner() end
     elseif cmd == "invite" then if rest ~= "" then S.Invite(rest) else msg("Use /st invite Name") end
     elseif cmd == "partner" or cmd == "partners" then
@@ -5026,7 +4768,6 @@ SlashCmdList.STERLINGQUEST = function(input)
             send("SINCE\t" .. S.VERSION .. "\t" .. seq, { chan = "WHISPER", target = who, key = "W:" .. who }); msg("Asked " .. who .. " for everything after " .. n .. ".")
         elseif rest ~= "" then S.RequestPartner(rest); msg("Asked " .. rest .. " for whatever I'm missing.")
         else msg("Use /st since Name [number]") end
-    elseif cmd == "restore" then S.Restore()
     elseif cmd == "trace" then
         msg("Last sync messages (newest first):")
 
@@ -5046,7 +4787,7 @@ SlashCmdList.STERLINGQUEST = function(input)
         for i = math.max(1, #j - 9), #j do local e = j[i]; msg(string.format("  %s  %s  %s%s", e.label or ("#" .. e.seq), e.kind, e.acked and "confirmed" or "unconfirmed", e.by and (" by " .. e.by) or "")) end
     elseif cmd == "sync" then SterlingQuestDB.sync = not SterlingQuestDB.sync; msg("Live sync " .. (SterlingQuestDB.sync and "on" or "off")); if SterlingQuestDB.sync then S.Broadcast(true) end
     elseif cmd == "path" then
-        if rest == "clear" then S.StopFollowing(); msg("Not following anything now.")
+        if rest == "clear" then S.StopFollowing(); msg("Path cleared.")
         else SterlingQuestDB.path = not SterlingQuestDB.path; msg("Guided arrow " .. (SterlingQuestDB.path and "on" or "off")); S.Recalc(false); if not SterlingQuestDB.path then S.ClearWaypoint() end end
     elseif cmd == "done" then SterlingQuestDB.manual[S.CurrentIndex()] = true; S.Recalc(false)
     elseif cmd == "undo" then
@@ -5062,15 +4803,7 @@ SlashCmdList.STERLINGQUEST = function(input)
 
         S.Recalc(false)
     elseif cmd == "reset" then wipe(SterlingQuestDB.manual); S.Recalc(false); msg("Manual check-offs cleared.")
-    elseif cmd == "send" then
-        if rest ~= "" then S.SendSession(S.FindSession(rest)) else S.Broadcast(true, true); msg("Full quest snapshot sent.") end
-    elseif cmd == "note" then
-        if rest == "" then msg("Usage: /st note grab the flight path here") elseif S.RecordNote(rest) then msg("Noted.") else msg("Not recording, nothing to attach the note to.") end
-    elseif cmd == "merge" then
-        local a, b = rest:match("^(.-)%s*%+%s*(.-)$")
-        local session, sb = S.FindSession(a), S.FindSession(b)
-
-        if session and sb then local m = S.MergeSessions(session, sb); msg("Merged into \"" .. m.name .. "\"."); S.UI_Update() else msg("Usage: /st merge Name A + Name B  (or numbers from the Sessions list)") end
+    elseif cmd == "send" then S.Broadcast(true, true); msg("Full quest snapshot sent.")
     elseif cmd == "scale" then
         local v = tonumber(rest)
 
@@ -5082,8 +4815,6 @@ SlashCmdList.STERLINGQUEST = function(input)
     elseif cmd == "welcome" then if S.UI_Welcome then S.UI_Welcome() end
     elseif cmd == "offline" then if rest ~= "" and S.FindPartner(rest) then S.UI_Offline(rest) elseif S.UI_Offline then S.UI_Offline(nil) end
     elseif cmd == "testmode" then S.TestModeToggle()
-    elseif cmd == "trail" then
-        SterlingQuestDB.hideMinimapTrail = not SterlingQuestDB.hideMinimapTrail; msg("Minimap trail " .. (SterlingQuestDB.hideMinimapTrail and "off" or "on")); S.UI_Update()
     elseif cmd == "minimap" then
         SterlingQuestDB.hideMinimap = not SterlingQuestDB.hideMinimap
 
@@ -5091,6 +4822,6 @@ SlashCmdList.STERLINGQUEST = function(input)
 
         S.UI_Update()
     else
-        msg("Commands: /st | help | tour | rec [name] | stop | sessions | export | import | compare | map | add | partner Name | invite Name | offline Name | sync | path | path clear | done | undo | reset | send [session] | note text | merge A + B | scale | lock | options | trail | minimap")
+        msg("Commands: /st | help | tour | export | import | compare | map | add | partner Name | invite Name | offline Name | sync | path | path clear | done | undo | reset | send | scale | lock | options | minimap")
     end
 end

@@ -16,7 +16,7 @@ Sterling is three pieces that work together. You only need the first one.
 
 | Piece | What it does | Where |
 |---|---|---|
-| **The add-on** | Lives in the game. Syncs quest logs with your friends while you're online together, shows who has done what, plans catch-up routes and records sessions to follow. | This repo |
+| **The add-on** | Lives in the game. Syncs quest logs with your friends while you're online together, shows who has done what and plans catch-up routes. | This repo |
 | **Sterling Quest Sync Companion** (optional) | An optional Windows app that syncs your quests with friends when you play at different times. | [SterlingQuestSync-App](https://github.com/SterlingAddons/SterlingQuestSync-App) |
 | **Sync server** | The mailbox the Companion app talks to. A public one is already running, so there's nothing to set up. | [SterlingQuestSync-Server](https://github.com/SterlingAddons/SterlingQuestSync-Server) |
 
@@ -28,8 +28,7 @@ Everything here is open source under the MIT license: the add-on's code is in [`
 
 - **Sync quest logs** with up to 10 friends. See what each of them has in their log and has finished, on tooltips, map pins and in the quest log.
 - **Catch up**: pick a friend and a zone and get the quests they did there that you haven't, as a route to follow.
-- **Follow a path** step by step, with an arrow on the next stop, a map trail and playback.
-- **Record a session** and send it to a friend so they can follow your exact route.
+- **Follow a path** step by step, with an arrow on the next stop and the whole route on a map.
 - **Offline sync**: never online at the same time? Use the Companion app, or swap a string over Discord.
 
 ### Install
@@ -48,7 +47,7 @@ Using the **CurseForge app** instead? Search for Sterling Quest Sync, or open it
 2. Sync tab > **+ Add**, type a friend's character name. They accept, and you sync whenever you're both online.
 3. Catch-up tab: pick the friend and a zone, then **Start path**.
 
-The **?** in the title bar opens Help. `/st` lists the commands. The minimap button opens the window (right-click: map, Shift-click: record), and it follows round and square minimaps.
+The **?** in the title bar opens Help. `/st` lists the commands. The minimap button opens the window (right-click: your path on the map), and it follows round and square minimaps.
 
 ### A tour
 
@@ -56,9 +55,7 @@ The screenshots use made-up characters: you're Kaelith, with partners Bran, Tova
 
 #### Map
 
-![Map window with a recorded route](docs/screenshots/map.jpg)
-
-Any session or path opens in its own map window: the trail you took, numbered stops for every pick-up, turn-in, flight and level, and a timeline beside it that you can play back at your own speed.
+Your path, a zone's Catch-up list or a single quest opens in its own map window: a numbered pin on every stop, where to pick up and hand in, and the list beside it. Hover a quest to light up its pins, click a pin to set the arrow. The wheel zooms, dragging moves the map.
 
 #### Quest status
 
@@ -76,13 +73,7 @@ Pick a partner and Sterling lists every zone where they finished quests you have
 
 ![Path tab](docs/screenshots/path.jpg)
 
-The next step sits on a card at the top (pick up, do, turn in, fly, hearth, note) with its zone, NPC and `/way` spot, and the rest of the route is listed underneath. Steps tick off by themselves as you do them, even out of order; **Done** skips one Sterling can't see. **Auto arrow** points TomTom (or the game's map pin) at each step in turn, and it warns you when you're off the trail.
-
-#### Sessions
-
-![Sessions tab](docs/screenshots/sessions.jpg)
-
-**Record** a play session and Sterling keeps where you went and everything you picked up, finished and turned in, plus flights, boats, hearths, dungeons, levels and deaths. **Note** adds a line for whoever follows you. Send a session to a partner or export it as a string; right-click to follow, view on the map, rename, merge, compare or delete (the last five deleted can be restored). Older sessions are packed to keep your saved data small.
+The next step sits on a card at the top (pick up, do, turn in) with its zone, NPC and `/way` spot, and the rest of the route is listed underneath. Steps tick off by themselves as you do them, even out of order; **Done** skips one Sterling can't see. **Auto arrow** points TomTom (or the game's map pin) at each step in turn.
 
 #### Sync
 
@@ -92,7 +83,7 @@ Your partners, up to 10. Each row shows their level, version (amber when outdate
 
 ### Options and settings
 
-Look (WoW style or a flat look in your own colours), window size and opacity, how much Sterling says in chat, a colour-blind mode, and every setting for sync, quest status and recording. Everything a command does is also somewhere in the window.
+Look (WoW style or a flat look in your own colours), window size and opacity, how much Sterling says in chat, a colour-blind mode, and every setting for sync and quest status. Everything a command does is also somewhere in the window.
 
 ### Works with
 

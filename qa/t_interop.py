@@ -6,7 +6,7 @@ def check(name, cond, extra=""):
     global ok
     print(("PASS " if cond else "FAIL ") + name + (("  " + str(extra)) if extra and not cond else ""))
     if not cond: ok = False
-ACC = 'SterlingQuestAccountDB = { welcomed = true, tour = true, hints = { catchup = true, path = true, sessions = true, sync = true }, told = { Questie = true, TomTom = true } }'
+ACC = 'SterlingQuestAccountDB = { welcomed = true, tour = true, hints = { catchup = true, path = true, sync = true }, told = { Questie = true, TomTom = true } }'
 A = sim.Player("Kaelith Emberfall", [(188, "Tiger Mastery"), (200, "Raptor Mastery")], [185, 186, 187] + list(range(2000, 2400)), account=ACC)
 B = sim.Player("Tovak", [(200, "Raptor Mastery")], [185, 186, 187, 188] + list(range(1000, 1500)), src=_os.path.join(QA, "fixtures", "sterling-6.29"), level=30)
 check("old copy really is 6.29", str(B.S.ADDON_VER) == "6.29")

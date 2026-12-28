@@ -27,11 +27,6 @@ check("last step says Finish", P.ev('SterlingQuestCoach.next:GetText()') == "Fin
 do('SterlingQuestCoach.next:Click()')
 check("Finish closes the tour and remembers it", (not P.ev('SterlingQuestCoach:IsShown()')) and P.ev('SterlingQuestAccountDB.tour == true'))
 check("toured tabs get no tip afterwards", do('S.UI_Tab("sync"); S.UI_Tab("catchup"); S.UI_Tab("path"); return SterlingQuestCoach:IsShown()') == False)
-do('S.UI_Tab("sessions")')
-check("Sessions (not in the tour) shows its one-time tip", P.ev('SterlingQuestCoach:IsShown()') and "Sessions" in P.ev('SterlingQuestCoach.headline:GetText()') and P.ev('SterlingQuestCoach.title:GetText()') == "Tip")
-check("the tip has no Tour button once the tour is done", not P.ev('SterlingQuestCoach.skip:IsShown()'))
-do('S.UI_Tab("sync")'); check("a tip closes when you leave its tab", not P.ev('SterlingQuestCoach:IsShown()'))
-do('S.UI_Tab("sessions")'); check("and never comes back", not P.ev('SterlingQuestCoach:IsShown()'))
 check("welcome doesn't come back on the next entering-world", (P.fire("PLAYER_ENTERING_WORLD", False, True), sim.pump(12), not P.ev('SterlingQuestWelcome:IsShown()'))[2])
 lines = [clean(c) for c in P.chat()]
 check("works-with notes are said once, not at every loading screen", not any("isn't installed" in l for l in lines), lines)
@@ -39,15 +34,15 @@ check("works-with notes are said once, not at every loading screen", not any("is
 do('SterlingQuestFrame.helpBtn:Click()')
 check("? opens Help on Getting started", P.ev('SterlingQuestHelp:IsShown()') and P.ev('SterlingQuestHelp.key') == "start")
 n = 0
-for k in ["sync", "offline", "catchup", "path", "record", "status", "trouble", "credits"]:
+for k in ["sync", "offline", "catchup", "path", "status", "trouble", "credits"]:
     do(f'for _, b in ipairs(SterlingQuestHelp.nav) do if b.key == "{k}" then b:Click() end end')
     if P.ev('SterlingQuestHelp.key') == k: n += 1
-check("all nine Help sections open", n == 8)
+check("all eight Help sections open", n == 7)
 txt = do('local t = {}; for _, l in ipairs(SterlingQuestHelp.lines) do if l:IsShown() then t[#t + 1] = l:GetText() end end; return table.concat(t, " ")')
 check("Credits names Questie, TomTom, ChatThrottleLib, LibDeflate", all(w in txt for w in ["Questie", "TomTom", "ChatThrottleLib", "LibDeflate"]))
 check("Credits doesn't mention Leatrix", "Leatrix" not in txt)
 alltext = ""
-for k in ["start", "sync", "offline", "catchup", "path", "record", "status", "trouble", "credits"]:
+for k in ["start", "sync", "offline", "catchup", "path", "status", "trouble", "credits"]:
     do(f'S.UI_Help("{k}")')
     alltext += do('local t = {}; for _, l in ipairs(SterlingQuestHelp.lines) do if l:IsShown() then t[#t + 1] = l:GetText() end end; return table.concat(t, " ")')
 check("no em dashes anywhere in Help", "—" not in alltext and "–" not in alltext)
@@ -76,13 +71,13 @@ qdo('SterlingQuestWelcome.later:Click()')
 check("Skip for now: the tab you're on gives its tip straight away", Q.ev('SterlingQuestCoach:IsShown()') and Q.ev('SterlingQuestCoach.tipFor') == qdo('return S.UI_CurrentTab()'))
 check("the tip offers the tour", Q.ev('SterlingQuestCoach.skip:IsShown()') and Q.ev('SterlingQuestCoach.skip:GetText()') == "Tour")
 seen = 0
-for t in ["path", "sessions", "sync", "catchup"]:
+for t in ["path", "sync", "catchup"]:
     qdo(f'S.UI_Tab("{t}")')
     if Q.ev('SterlingQuestCoach:IsShown()') and Q.ev('SterlingQuestCoach.tipFor') == t: seen += 1
-check("the other three tabs each tip once", seen == 3, seen)
+check("the other two tabs each tip once", seen == 2, seen)
 qdo('SterlingQuestCoach.next:Click()')
 again = 0
-for t in ["path", "sessions", "sync", "catchup"]:
+for t in ["path", "sync", "catchup"]:
     qdo(f'S.UI_Tab("{t}")')
     if Q.ev('SterlingQuestCoach:IsShown()'): again += 1
 check("and never again", again == 0)
@@ -110,8 +105,8 @@ check("it shows when combat ends", C.ev('SterlingQuestInvite:IsShown()'))
 do('S.UI_Help("start"); SterlingQuestDB.opts.skin = "navy"; S.UI_ApplyLook(); S.UI_Help("sync"); S.TourStart()')
 check("after switching the look, Help and the tour still work", P.ev('SterlingQuestHelp:IsShown()') and P.ev('SterlingQuestCoach:IsShown()'))
 do('S.TourEnd(false); SterlingQuestDB.opts.skin = "wow"; S.UI_ApplyLook()')
-# the map window's X, in a fight (built by the toggle, shown here: there's no session to show)
-C.L.eval('function(S) INCOMBAT = false; S.ViewerToggle(); SterlingQuestMapViewer:Show() end')(C.S)
+# the map window's X, in a fight
+C.L.eval('function(S) INCOMBAT = false; S.ViewerShowPlaces("Test", {}, 1500) end')(C.S)
 check("the map window opens", C.ev('SterlingQuestMapViewer:IsShown()'))
 C.lua('INCOMBAT = true; SterlingQuestMapViewer.close:Click()')
 check("its X closes it in combat too", not C.ev('SterlingQuestMapViewer:IsShown()'))

@@ -1,6 +1,6 @@
 # Catch-up's hover names the zone and town; a click opens the quest details window: info, then the pick-up and hand-in,
-# each with a small map (a quarter of the zone around the pin, wheel to zoom, drag to move, click for Sterling's full map,
-# from a made-up session that's never kept). The place line sets the arrow. Path steps open it too.
+# each with a small map (a quarter of the zone around the pin, wheel to zoom, drag to move, click for Sterling's full map).
+# The place line sets the arrow. Path steps open it too.
 import sim, re
 ok = True
 def check(name, cond, extra=""):
@@ -8,7 +8,7 @@ def check(name, cond, extra=""):
     print(("PASS " if cond else "FAIL ") + name + (("  " + str(extra)) if extra and not cond else ""))
     if not cond: ok = False
 def clean(t): return re.sub(r"\|c\w{8}|\|r", "", str(t))
-ACC = 'SterlingQuestAccountDB = { welcomed = true, tour = true, hints = { catchup = true, path = true, sessions = true, sync = true }, told = { Questie = true, TomTom = true } }'
+ACC = 'SterlingQuestAccountDB = { welcomed = true, tour = true, hints = { catchup = true, path = true, sync = true }, told = { Questie = true, TomTom = true } }'
 P = sim.Player("Kaelith Emberfall", [], [6], level=38, account=ACC, questie=True, tomtom=True)
 L, S = P.L, P.S
 def do(code): return L.eval("function(S) " + code + " end")(S)
@@ -88,16 +88,15 @@ IsMouseButtonDown = function() return false end''')
 check("small map: dragging moves it", do('return SterlingQuestDetails.blocks[1].map.st.ox ~= OX0 and SterlingQuestDetails.blocks[1].map.st.dragged'))
 check("small map: a drag doesn't open the full map", not do('return SterlingQuestMapViewer ~= nil and SterlingQuestMapViewer:IsShown()'))
 
-# a plain click: Sterling's full map, from a made-up session
+# a plain click: Sterling's full map
 do('''GetCursorPosition = function() return 100, 100 end
 local m = SterlingQuestDetails.blocks[1].map
 m.view._scripts.OnMouseDown(m.view, "LeftButton"); m.view._scripts.OnMouseUp(m.view, "LeftButton")''')
 sim.pump(1)
 check("small map: a click opens Sterling's full map", do('return SterlingQuestMapViewer ~= nil and SterlingQuestMapViewer:IsShown()'))
 check("full map: titled with the quest", do('return SterlingQuestMapViewer.title:GetText()') == "Long Road", do('return SterlingQuestMapViewer.title:GetText()'))
-check("full map: the made-up session isn't saved", do('for _, s in ipairs(SterlingQuestDB.sessions or {}) do if s.places or s.name == "Long Road" then return false end end return true'))
 
-# the full map shows places, not a recording: marks, no clock times, no playback, and a pin click sets the arrow
+# the full map: a pin on every spot, the list beside it, and a pin click sets the arrow
 m = do('''local w = SterlingQuestMapViewer; local out = { pins = {}, tips = {}, texts = {} }
 local function walk(f)
     for _, r in ipairs(f._children) do if r._kind == "FontString" and r._shown and r:GetText() then out.texts[#out.texts + 1] = r:GetText() end end
@@ -113,22 +112,20 @@ local function walk(f)
     end
 end
 walk(w)
-out.follow, out.world = w.follow:IsShown(), w.world:IsShown()
+out.world = w.world:IsShown()
 return out''')
 pins, tips, texts = [str(x) for x in m["pins"].values()], [clean(x) for x in m["tips"].values()], [clean(x) for x in m["texts"].values()]
 check("full map: a ! on each place it starts", pins == ["!", "!"], pins)
 check("full map: the pin names the NPC, spot and what to do", any(t.startswith("Warden Tal (4") for t in tips) and any(t.startswith("Long Road") and t.endswith("pick up") for t in tips), tips)
-check("full map: nothing about playback or having done it", not any("playback" in t or "Picked up" in t for t in tips), tips)
-check("full map: the side panel lists both places, without clock times", "PICK UP" in texts and "TURN IN" in texts and not any(re.search(r"\d:\d\d", t) for t in texts), texts)
-check("full map: no playback buttons", not m["follow"] and m["world"])
+check("full map: the side panel lists both places", "PICK UP" in texts and "TURN IN" in texts, texts)
 do('WP = nil; PIN._scripts.OnMouseUp(PIN, "LeftButton")')
 check("full map: a click on a pin sets the arrow", do('return WP ~= nil and WP.map') == 1500)
 do('OPENED = nil; OpenWorldMap = function(id) OPENED = id end; SterlingQuestMapViewer.world._scripts.OnClick(SterlingQuestMapViewer.world)')
 check("full map: World map opens the game's map on that zone", do('return OPENED') == 1500)
-do('S.MapSetSession(nil)'); sim.pump(1)
+do('S.StopFollowing()'); sim.pump(1)
 check("full map: starting or stopping a path leaves it alone", do('return SterlingQuestMapViewer.title:GetText()') == "Long Road")
-do('SterlingQuestMapViewer:Hide(); S.ViewerToggle()')
-check("full map: gone once closed (nothing to reopen)", not do('return SterlingQuestMapViewer:IsShown()'))
+do('SterlingQuestMapViewer:Hide()')
+check("full map: nothing on it once closed", do('return S.ViewerTag()') is None and not do('return SterlingQuestMapViewer:IsShown()'))
 
 # the place line sets the arrow
 do('SterlingQuestDetails.blocks[1].head._scripts.OnClick(SterlingQuestDetails.blocks[1].head)')

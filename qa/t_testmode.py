@@ -6,7 +6,7 @@ def check(name, cond, extra=""):
     global ok
     print(("PASS " if cond else "FAIL ") + name + (("  " + str(extra)) if extra and not cond else ""))
     if not cond: ok = False
-ACC = 'SterlingQuestAccountDB = { welcomed = true, tour = true, hints = { catchup = true, path = true, sessions = true, sync = true }, told = { Questie = true, TomTom = true } }'
+ACC = 'SterlingQuestAccountDB = { welcomed = true, tour = true, hints = { catchup = true, path = true, sync = true }, told = { Questie = true, TomTom = true } }'
 COMP = 'SterlingQuestSyncOut = { format = 1, characters = {} }; SterlingQuestSync_Inbox = { format = 1, written = 0, chars = {} }'
 FRIEND = 'C_FriendList = { GetNumFriends = function() return 1 end, GetFriendInfoByIndex = function() return { name = "%s", connected = true } end }'
 R = sim.Player("Garrow Thane", [(188, "a")], [185], account=ACC, pre=COMP + "; " + FRIEND % "Vessa Marr", questie=True)
@@ -32,32 +32,10 @@ end
 QUESTIE_Q[2100] = { name = "Alliance only", zoneOrSort = 33, requiredRaces = 77, requiredLevel = 30, startedBy = { { 13 } }, finishedBy = { { 13 } } }
 ''')
 # a real path and a manual check-off before, to see they come back
-R.L.eval('function(S) S.SetLegs({ { n = 1, title = "Real leg", steps = { { kind = "note", text = "real step 1" }, { kind = "note", text = "real step 2" } } } }); SterlingQuestDB.manual[1] = true end')(R.S)
+R.L.eval('function(S) S.SetLegs({ { n = 1, title = "Real leg", steps = { { kind = "do", qid = 7001, text = "real step 1" }, { kind = "do", qid = 7002, text = "real step 2" } } } }); SterlingQuestDB.manual[1] = true end')(R.S)
 R.L.eval('function(S) S.UI_Toggle(true); S.UI_Tab("sync"); S.UI_Update() end')(R.S)
 R.lua('SlashCmdList.STERLINGQUEST("testmode")')
-check("Sessions: three made-up sessions", R.ev('#SterlingQuestDB.sessions') == 3)
-# The made-up sessions look like real recordings in Stranglethorn (0.3.18.01): on its classic map, on land, events on the trail
-geo = R.L.eval('''function()
-    local onMap, onLand, near, events = true, true, true, 0
-    for _, s in ipairs(SterlingQuestDB.sessions) do
-        for _, p in ipairs(s.trail) do
-            if p.map ~= 1434 then onMap = false end
-            if p.x < 24 or p.x > 42 or p.y < 8 or p.y > 80 then onLand = false end
-        end
-        for _, e in ipairs(s.events) do
-            events = events + 1
-            if e.map ~= 1434 then onMap = false end
-            local best = 999
-            for _, p in ipairs(s.trail) do best = math.min(best, (p.x - e.x) ^ 2 + (p.y - e.y) ^ 2) end
-            if best > 1 then near = false end
-        end
-    end
-    return onMap, onLand, near, events
-end''')()
-check("Sessions: trails and events on the Stranglethorn map", geo[0])
-check("  trails stay on land (inside Stranglethorn's shore)", geo[1])
-check("  every event sits on its trail", geo[2])
-check("Path: following a made-up session", R.L.eval('function(S) return #S.steps end')(R.S) > 3, R.L.eval('function(S) return #S.steps end')(R.S))
+check("Path: a catch-up path with Bran", R.L.eval('function(S) return #S.steps end')(R.S) > 3, R.L.eval('function(S) return #S.steps end')(R.S))
 z = R.L.eval('function(S) local z = S.CatchupZones("Brannoc Ashvale"); return z and z[1] and z[1].count or 0 end')(R.S)
 check("Catch-up: quests to catch up on", z >= 5, z)
 nz = R.L.eval('function(S) local z = S.CatchupZones("Brannoc Ashvale") or {}; return #z end')(R.S)
@@ -94,7 +72,7 @@ check("made-up partners, favourites first", names[:2] == ["Brannoc Ashvale", "To
 check("You row uses the made-up name and level", "Kaelith Emberfall" in str(R.L.eval('function(S) return S.UI_Page("sync").me.st:GetText() end')(R.S)) and "lvl 43" in str(R.L.eval('function(S) return S.UI_Page("sync").me.st:GetText() end')(R.S)))
 check("TEST DATA tag shown", R.L.eval('function() return SterlingQuestFrame.testTag and SterlingQuestFrame.testTag:IsShown() end')() is True)
 check("mixed: one outdated, one online, one can't tell", R.L.eval('function(S) return (S.VersionState("Mirelle Duskwhisper")) end')(R.S) == "older" and R.L.eval('function(S) return (S.PartnerStatus("Brannoc Ashvale")) end')(R.S) is True and R.L.eval('function(S) local on, how = S.PartnerStatus("Zil\'ana Frostcall"); return how == nil end')(R.S) is True)
-for t in ("sync", "catchup", "path", "sessions"):
+for t in ("sync", "catchup", "path"):
     R.L.eval('function(S, t) S.UI_Tab(t); S.UI_Update() end')(R.S, t)
 # activity while on: nothing goes out, nothing comes in
 R.lua('SlashCmdList.STERLINGQUEST("sync")'); R.lua('SlashCmdList.STERLINGQUEST("sync")')

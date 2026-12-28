@@ -5,7 +5,7 @@ def check(name, cond, extra=""):
     global ok
     print(("PASS " if cond else "FAIL ") + name + (("  " + str(extra)) if extra and not cond else ""))
     if not cond: ok = False
-ACC = 'SterlingQuestAccountDB = { welcomed = true, tour = true, hints = { catchup = true, path = true, sessions = true, sync = true }, told = { Questie = true, TomTom = true } }'
+ACC = 'SterlingQuestAccountDB = { welcomed = true, tour = true, hints = { catchup = true, path = true, sync = true }, told = { Questie = true, TomTom = true } }'
 R = sim.Player("Kaelith Emberfall", [(300, "The Star, the Hand and the Heart")], [], account=ACC)
 R.L.eval('''function(S)
   S.AddPartner("Brannoc Ashvale", true); S.AddPartner("Tovak Stoneroot", true); S.AddPartner("Mirelle Duskwhisper", true)

@@ -4,7 +4,7 @@ def check(name, cond, extra=""):
     global ok
     print(("PASS " if cond else "FAIL ") + name + (("  " + str(extra)) if extra and not cond else ""))
     if not cond: ok = False
-ACC = 'SterlingQuestAccountDB = { welcomed = true, tour = true, hints = { catchup = true, path = true, sessions = true, sync = true }, told = { Questie = true, TomTom = true } }'
+ACC = 'SterlingQuestAccountDB = { welcomed = true, tour = true, hints = { catchup = true, path = true, sync = true }, told = { Questie = true, TomTom = true } }'
 SV = ACC + '\nSterlingQuestDB = { opts = { chat_sync = 1 }, partners = { { name = "Kaelith", on = true } } }'
 P = sim.Player("Brannoc Ashvale", [(1, "A")], [], level=41, sv=SV)
 L, S = P.L, P.S
@@ -41,7 +41,7 @@ roster("on", 5)
 check("Quiet sync chat: no line", notes() == base + 1, notes())
 check("no Lua errors", P.errors() == 0, P.errors())
 # ---------- the sharing window when a partner joins your group
-GACC = 'SterlingQuestAccountDB = { welcomed = true, tour = true, hints = { catchup = true, path = true, sessions = true, sync = true }, told = { Questie = true, TomTom = true } }'
+GACC = 'SterlingQuestAccountDB = { welcomed = true, tour = true, hints = { catchup = true, path = true, sync = true }, told = { Questie = true, TomTom = true } }'
 GROUPED = '''IsInGroup = function() return true end; IsInRaid = function() return false end; GetNumGroupMembers = function() return 2 end; UnitIsConnected = function() return true end
 local unitName = UnitName; UnitName = function(u) if u == "party1" then return "Brannoc Ashvale" elseif u == "party2" then return nil end return unitName(u) end'''
 def grouping(event_alone=False, already=False, offer=None):

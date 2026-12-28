@@ -6,7 +6,7 @@ def check(name, cond, extra=""):
     global ok
     print(("PASS " if cond else "FAIL ") + name + (("  " + str(extra)) if extra and not cond else ""))
     if not cond: ok = False
-P = sim.Player("Kaelith Emberfall", [(2, "A")], [6], level=38, questie=True, tomtom=True, account='SterlingQuestAccountDB = { welcomed = true, tour = true, hints = { catchup = true, path = true, sessions = true, sync = true } }')
+P = sim.Player("Kaelith Emberfall", [(2, "A")], [6], level=38, questie=True, tomtom=True, account='SterlingQuestAccountDB = { welcomed = true, tour = true, hints = { catchup = true, path = true, sync = true } }')
 L, S = P.L, P.S
 def do(code): return L.eval("function(S) " + code + " end")(S)
 def slash(cmd): do('SlashCmdList.STERLINGQUEST("%s")' % cmd)
@@ -14,16 +14,13 @@ def slash(cmd): do('SlashCmdList.STERLINGQUEST("%s")' % cmd)
 FIND = '''local function find(label) for i = #FRAMES, 1, -1 do local f = FRAMES[i]; if f._kind == "CheckButton" and f.text and f.text:GetText() == label then return f end end end '''
 def box(label): return do(FIND + 'local f = find("%s"); if f then return f:GetChecked() and true or false end' % label)
 def click(label): do(FIND + 'local f = find("%s"); f:SetChecked(not f:GetChecked()); f._scripts.OnClick(f, "LeftButton")' % label)
-TRAIL, MM = "Trail on the minimap when you follow a recording", "Show the minimap button"
+MM = "Show the minimap button"
 
 do('S.UI_Options()')
-check("both start ticked", box(TRAIL) is True and box(MM) is True, (box(TRAIL), box(MM)))
-slash("trail"); check("/st trail with Options open: the box follows", box(TRAIL) is False and do('return SterlingQuestDB.hideMinimapTrail') is True, box(TRAIL))
-slash("trail"); check("...and back", box(TRAIL) is True)
+check("it starts ticked", box(MM) is True, box(MM))
 do('SterlingQuestOptions:Hide()'); slash("minimap"); do('S.UI_Options()')
 check("/st minimap with Options closed: right when it opens", box(MM) is False and not do('return SterlingQuestMinimapButton:IsShown()'), box(MM))
 click(MM); check("clicked: the button is back", do('return SterlingQuestMinimapButton:IsShown()') and box(MM) is True and not do('return SterlingQuestDB.hideMinimap'))
-click(TRAIL); check("clicked: the trail is off", do('return SterlingQuestDB.hideMinimapTrail') is True and box(TRAIL) is False)
 slash("lock"); check("/st lock", box("Lock the window in place") is True, box("Lock the window in place")); slash("lock")
 
 # the arrow has one switch, on the Path tab
@@ -38,8 +35,8 @@ texts = [str(t) for t in do('local out = {}; local function walk(f) for _, k in 
 gone = [t for t in texts if t in ("Guided arrow on the next step", "Reset check-offs", "Works with", "Help and tour")]
 check("the doubles are gone from Options", not gone, gone)
 click("Colour-blind mode"); check("colour-blind mode still switches", do('return S.ColorBlind()') is True); click("Colour-blind mode")
-do('SterlingQuestDB.hideMinimapTrail = true; S.UI_Options(); S.ResetSettings()'); do('S.UI_Options()')
-check("Reset all settings: the boxes are ticked again", box(TRAIL) is True and box(MM) is True, (box(TRAIL), box(MM)))
+do('SterlingQuestDB.hideMinimap = true; S.UI_Options(); S.ResetSettings()'); do('S.UI_Options()')
+check("Reset all settings: the box is ticked again", box(MM) is True, box(MM))
 
 # ---------- Options > Sync
 labels = lambda: [str(t) for t in do('local out = {}; for _, f in ipairs(FRAMES) do if f._kind == "CheckButton" and f.text then out[#out + 1] = f.text:GetText() or "" end end return out').values()]
@@ -47,7 +44,7 @@ check("the switches that went are gone", not [t for t in labels() if t in ("Auto
 check("the Catch-up settings are still there", all(t in labels() for t in ("Include quests they only picked up", "Hide low-level (grey) quests", "Hide unavailable quests")), labels())
 check("the Shortest Path Forever one only with that add-on", "Shortest Path Forever leads to the next zone" not in labels())
 
-ACC = 'SterlingQuestAccountDB = { welcomed = true, tour = true, hints = { catchup = true, path = true, sessions = true, sync = true }, told = { Questie = true, TomTom = true } }'
+ACC = 'SterlingQuestAccountDB = { welcomed = true, tour = true, hints = { catchup = true, path = true, sync = true }, told = { Questie = true, TomTom = true } }'
 GROUPED = '''IsInGroup = function() return true end; IsInRaid = function() return false end; GetNumGroupMembers = function() return 2 end; UnitIsConnected = function() return true end
 local un = UnitName; UnitName = function(u) if u == "party1" then return "%s" elseif u == "party2" then return nil end return un(u) end'''
 OLD = "autoSync = false, groupSync = true, findGuild = false, loginNote = false, catchupTab = false, chat_tooltip = 3"

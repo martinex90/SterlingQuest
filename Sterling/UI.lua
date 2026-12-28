@@ -1,10 +1,10 @@
--- Sterling UI: one tabbed window (Path / Sessions / Compare), record bar, save dialog,
+-- Sterling UI: one tabbed window (Catch-up / Path / Sync), Compare, Options, the small pop-ups,
 -- export/import box, minimap button.
 local _, S = ...
 local msg = S.msg
 
-local KIND_COLOR = { turnin = { .49, .89, .64 }, pickup = { S.AR, S.AG, S.AB }, deliver = { .49, .89, .64 }, ["do"] = { .95, .77, .42 }, objective = { .95, .77, .42 },
-                     skip = { 1, .61, .57 }, travel = { .76, .66, 1 }, flight = { .76, .66, 1 }, ride = { .4, .8, .9 }, hearth = { .4, .8, .9 }, dungeon = { 1, .61, .57 }, ding = { .49, .89, .64 }, note = { .95, .85, .4 } }
+local KIND_COLOR = { turnin = { .49, .89, .64 }, pickup = { S.AR, S.AG, S.AB }, deliver = { .49, .89, .64 }, ["do"] = { .95, .77, .42 },
+                     none = { .76, .66, 1 }, done = { .49, .89, .64 } }
 local BG = { bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 }
 local BD = BackdropTemplateMixin and "BackdropTemplate" or nil
 
@@ -519,32 +519,13 @@ function S.UI_Main() return main end
 function S.UI_Page(key) return pages[key] end
 function S.UI_CurrentTab() return current end
 
--- The Path tab: record bar, next-step card, step list
+-- The Path tab: what you're following, the next-step card, the step list
 local function BuildPath(page)
-    -- record bar
-    local box = Box(page); box:SetPoint("TOPLEFT", 0, 0); box:SetPoint("TOPRIGHT", 0, 0); box:SetHeight(30)
+    page.follow = page:CreateFontString(nil, "OVERLAY", S.FONT_SMALL); page.follow:SetPoint("TOPLEFT", 4, -2); page.follow:SetPoint("RIGHT", -4, 0); page.follow:SetTextColor(.56, .6, .7)
 
-    box.dot = box:CreateTexture(nil, "ARTWORK"); box.dot:SetSize(10, 10); box.dot:SetPoint("LEFT", 10, 0); box.dot:SetTexture("Interface\\COMMON\\Indicator-Red")
-    box.text = box:CreateFontString(nil, "OVERLAY", "GameFontNormal"); box.text:SetPoint("LEFT", box.dot, "RIGHT", 7, 0)
-    box.meta = box:CreateFontString(nil, "OVERLAY", S.FONT_SMALL); box.meta:SetPoint("LEFT", box.text, "RIGHT", 8, 0); box.meta:SetTextColor(.78, .8, .86)
-    box.btn = Button(box, "Record", 70); box.btn:SetPoint("RIGHT", -6, 0)
+    page.follow:SetJustifyH("LEFT"); page.follow:SetWordWrap(false)
 
-    box.btn:SetScript("OnClick", function() if S.IsRecording() then S.RecordStop() else S.RecordStart() end end)
-
-    box.note = Button(box, "Note", 46); box.note:SetPoint("RIGHT", box.btn, "LEFT", -4, 0); box.note:Hide()
-
-    box.meta:SetPoint("RIGHT", box.note, "LEFT", -6, 0); box.meta:SetJustifyH("LEFT"); box.meta:SetWordWrap(false)
-    box.note:SetScript("OnClick", function() S.UI_Prompt("Add a note", "Shows as a step for whoever follows this session.", "", "Add", function(text) if text ~= "" then S.RecordNote(text); msg("Noted.") end end) end)
-
-    page.rec = box
-
-    page.follow = page:CreateFontString(nil, "OVERLAY", S.FONT_SMALL); page.follow:SetPoint("TOPLEFT", box, "BOTTOMLEFT", 4, -9); page.follow:SetTextColor(.56, .6, .7)
-    page.chip = Pill(page); page.chip:SetPoint("RIGHT", box, "BOTTOMRIGHT", 0, -15); page.chip:Hide()
-    page.dist = page:CreateFontString(nil, "OVERLAY", S.FONT_SMALL); page.dist:SetPoint("RIGHT", page.chip, "LEFT", -8, 0); page.dist:SetTextColor(.42, .46, .55)
-
-    page.follow:SetPoint("RIGHT", page.dist, "LEFT", -8, 0); page.follow:SetJustifyH("LEFT"); page.follow:SetWordWrap(false)
-
-    local card = Box(page); card:SetPoint("TOPLEFT", box, "BOTTOMLEFT", 0, -28); card:SetPoint("TOPRIGHT", box, "BOTTOMRIGHT", 0, -28); card:SetHeight(58)
+    local card = Box(page); card:SetPoint("TOPLEFT", 0, -20); card:SetPoint("TOPRIGHT", 0, -20); card:SetHeight(58)
 
     card:SetBackdropColor(.17, .21, .32, 1); card:SetBackdropBorderColor(.35, .5, .84, 1)
 
@@ -607,7 +588,7 @@ local function BuildPath(page)
         frame:SetPoint("TOPLEFT", card, "BOTTOMLEFT", 14, -16 - (i - 1) * (page.lastGap or 18)); frame:SetPoint("RIGHT", page, "RIGHT", -12, 0)
 
         frame.dotl = frame:CreateTexture(nil, "ARTWORK"); frame.dotl:SetSize(7, 7); frame.dotl:SetPoint("LEFT", -12, 0); frame.dotl:SetTexture("Interface\\Buttons\\WHITE8x8"); frame.dotl:SetVertexColor(.33, .38, .5, 1)
-        frame.pill = Pill(frame); frame.pill:SetPoint("LEFT", 0, 0); frame.pill:SetScale(.85); frame.pill.minW = 62   -- PICK UP, TURN IN, DO, TRAVEL... all one width
+        frame.pill = Pill(frame); frame.pill:SetPoint("LEFT", 0, 0); frame.pill:SetScale(.85); frame.pill.minW = 62   -- PICK UP, TURN IN and DO, all one width
         frame.text = frame:CreateFontString(nil, "OVERLAY", S.FONT_SMALL); frame.text:SetPoint("LEFT", frame.pill, "RIGHT", 8, 0); frame.text:SetPoint("RIGHT", frame, "RIGHT", -40, 0); frame.text:SetTextColor(.84, .86, .92); frame.text:SetWordWrap(false); frame.text:SetJustifyH("LEFT")   -- fills whatever the pill leaves (the joined PICK UP > TURN IN pill is wider)
         frame.time = frame:CreateFontString(nil, "OVERLAY", S.FONT_SMALL); frame.time:SetPoint("RIGHT", -4, 0); frame.time:SetTextColor(.42, .46, .55)
 
@@ -622,7 +603,6 @@ local function BuildPath(page)
             if self.step then
                 GameTooltip:SetOwner(self, "ANCHOR_RIGHT"); GameTooltip:AddLine(S.StepLabel(self.step))
 
-                if self.step.text and self.step.kind ~= "objective" then GameTooltip:AddLine(self.step.text, .8, .83, .9, true) end
                 if self.done then GameTooltip:AddLine("Click: go back to this step (un-checks it and everything after).  Right-click: arrow here.", .5, .8, 1, true)
                 elseif self.isCurrent then GameTooltip:AddLine("This is the current step.", .5, .8, 1, true)
                 else GameTooltip:AddLine("Click: jump here (skips the steps before it).  Right-click: point the arrow here for a moment.", .5, .8, 1, true) end
@@ -667,7 +647,7 @@ local function BuildPath(page)
             -- jump: everything before this step counts as done
             S.lastJump = {}
 
-            for k = 1, target - 1 do if not SterlingQuestDB.manual[k] and not S.StepSatisfied(S.steps[k], k) then SterlingQuestDB.manual[k] = true; S.lastJump[#S.lastJump + 1] = k end end
+            for k = 1, target - 1 do if not SterlingQuestDB.manual[k] and not S.StepSatisfied(S.steps[k]) then SterlingQuestDB.manual[k] = true; S.lastJump[#S.lastJump + 1] = k end end
 
             S.Recalc(false); msg("Jumped to step " .. target .. ". Undo puts the skipped steps back.")
         end)
@@ -713,19 +693,13 @@ local function BuildPath(page)
     card.wayBtn:SetScript("OnEnter", function(self) card.way:SetTextColor(1, .93, .45); GameTooltip:SetOwner(self, "ANCHOR_TOP"); GameTooltip:SetText("Click to put the arrow here"); GameTooltip:Show() end)
     card.wayBtn:SetScript("OnLeave", function() card.way:SetTextColor(.72, .8, .96); GameTooltip:Hide() end)
     page.clear:SetScript("OnClick", function()
-        local what = S.catchupLabel or (S.FindSession(SterlingQuestDB.following) and ("following " .. S.FindSession(SterlingQuestDB.following).name)) or "this path"
-
-        S.UI_Confirm("Clear the path?", "Stops " .. what .. " and removes the arrow. Your sessions and check-offs stay saved; you can start it again any time.", "Clear",
+        S.UI_Confirm("Clear the path?", "Stops " .. (S.catchupLabel or "this path") .. " and removes the arrow. You can start it again on the Catch-up tab.", "Clear",
             function() S.StopFollowing(); msg("Path cleared."); S.UI_Update() end)
     end)
 
-    page.b4 = Button(page, "Import", 54); page.b4:SetPoint("BOTTOMRIGHT", 0, 0)
+    page.b3 = Button(page, "Map", 42); page.b3:SetPoint("BOTTOMRIGHT", 0, 0)
 
-    page.b4:SetScript("OnClick", function() S.UI_ShowImport() end)
-
-    page.b3 = Button(page, "Map", 42); page.b3:SetPoint("RIGHT", page.b4, "LEFT", -4, 0)
-
-    page.b3:SetScript("OnClick", function() if S.catchupLabel then S.UI_ListMap({ what = "path" }) else S.MapToggle() end end)
+    page.b3:SetScript("OnClick", function() S.UI_PathMap() end)
 
     page.more = Button(page, "More", 44); page.more:SetPoint("RIGHT", page.b3, "LEFT", -4, 0)
     page.scrollHint = page:CreateFontString(nil, "OVERLAY", S.FONT_SMALL); page.scrollHint:SetPoint("BOTTOM", page.undo, "TOP", 0, 6); page.scrollHint:SetPoint("LEFT", 0, 0); page.scrollHint:SetJustifyH("LEFT"); page.scrollHint:SetTextColor(.42, .46, .55)
@@ -733,115 +707,6 @@ local function BuildPath(page)
     page.more:SetScript("OnClick", function() SterlingQuestDB.opts.expanded = not SterlingQuestDB.opts.expanded; S.UI_Update() end)
 
     page.empty = page:CreateFontString(nil, "OVERLAY", S.FONT_SMALL); page.empty:SetPoint("TOPLEFT", card, "BOTTOMLEFT", 0, -16); page.empty:SetWidth(330); page.empty:SetJustifyH("LEFT"); page.empty:SetTextColor(.56, .6, .7)
-end
-
-local SROWS, SROW_H = 7, 50     -- rows at the standard window height, and how far apart they are
-
--- The Sessions tab: list of recorded sessions
-local function BuildSessions(page)
-    local top = CreateFrame("Frame", nil, page); top:SetPoint("TOPLEFT"); top:SetPoint("TOPRIGHT"); top:SetHeight(26)
-
-    page.recbtn = Button(top, "Record", 76); page.recbtn:SetPoint("LEFT", 0, 0)
-
-    page.recbtn:SetScript("OnClick", function() if S.IsRecording() then S.RecordStop() else S.RecordStart() end end)
-
-    page.recstate = top:CreateFontString(nil, "OVERLAY", S.FONT_SMALL); page.recstate:SetPoint("LEFT", page.recbtn, "RIGHT", 8, 0); page.recstate:SetTextColor(.56, .6, .7)
-    page.count = top:CreateFontString(nil, "OVERLAY", S.FONT_SMALL); page.count:SetPoint("RIGHT", -4, 0); page.count:SetTextColor(.42, .46, .55)
-    page.rows = {}; page.offset = 0; page.visible = SROWS
-
-    -- the list scrolls with the mouse wheel and a slim bar once there are more sessions than rows
-    page.listArea = CreateFrame("Frame", nil, page); page.listArea:SetPoint("TOPLEFT", 0, -32); page.listArea:SetPoint("RIGHT", 0, 0); page.listArea:SetHeight(SROWS * SROW_H - 4)
-
-    page.listArea:EnableMouseWheel(true)
-    page.listArea:SetScript("OnMouseWheel", function(_, d) page.offset = math.max(0, math.min((page.offset or 0) - d, #SterlingQuestDB.sessions - page.visible)); S.UI_Update() end)
-
-    page.sb = MiniScroll(page, function(off) page.offset = off; S.UI_Update() end)
-
-    page.sb:SetPoint("TOPRIGHT", page.listArea, "TOPRIGHT", 0, 0); page.sb:SetPoint("BOTTOMRIGHT", page.listArea, "BOTTOMRIGHT", 0, 0)
-
-    -- A session row, made when first needed
-    page.Row = function(i)
-        if page.rows[i] then return page.rows[i] end
-
-        local row = Box(page); row:SetHeight(46)
-
-        row:SetPoint("TOPLEFT", 0, -32 - (i - 1) * SROW_H); row:SetPoint("RIGHT", -10, 0)
-        row:EnableMouseWheel(true); row:SetScript("OnMouseWheel", function(_, d) page.listArea:GetScript("OnMouseWheel")(page.listArea, d) end)
-        row:SetBackdropColor(1, 1, 1, .025); row:SetBackdropBorderColor(.2, .23, .32, 1)
-
-        row.accent = row:CreateTexture(nil, "ARTWORK"); row.accent:SetPoint("TOPLEFT", 1, -1); row.accent:SetPoint("BOTTOMLEFT", 1, 1); row.accent:SetWidth(3)
-        row.nm = row:CreateFontString(nil, "OVERLAY", "GameFontNormal"); row.nm:SetPoint("TOPLEFT", 12, -7); row.nm:SetTextColor(S.TR, S.TG, S.TB)
-        row.meta = row:CreateFontString(nil, "OVERLAY", S.FONT_SMALL); row.meta:SetPoint("TOPLEFT", row.nm, "BOTTOMLEFT", 0, -3); row.meta:SetTextColor(.56, .6, .7); row.meta:SetWidth(190); row.meta:SetJustifyH("LEFT"); row.meta:SetWordWrap(false)
-        row.who = row:CreateFontString(nil, "OVERLAY", S.FONT_SMALL); row.who:SetPoint("LEFT", row.nm, "RIGHT", 8, 0)
-        row.b1 = Button(row, "Export", 56); row.b1:SetPoint("RIGHT", -34, 0)
-        row.b2 = Button(row, ">", 26); row.b2:SetPoint("RIGHT", -6, 0)
-
-        row:EnableMouse(true)
-        row:SetScript("OnMouseUp", function(self, btn)
-            if btn == "RightButton" and self.sess then S.UI_SessionMenu(self.sess) end
-        end)
-
-        row:SetScript("OnEnter", function(self)
-            if not self.sess then return end
-
-            local sess = self.sess
-            local counts = S.SessionCounts(sess)
-            local zones = {}
-
-            for z in pairs(sess.zones or {}) do zones[#zones + 1] = z end
-
-            table.sort(zones)
-            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-            GameTooltip:AddLine(sess.name, 1, 1, 1)
-            GameTooltip:AddDoubleLine((sess.char or "?") .. (sess.imported and "  (received)" or "  (yours)"), S.Clock(sess.start) .. " - " .. S.Clock(sess.stop or time()), .72, .76, .85, .72, .76, .85)
-            GameTooltip:AddLine(" ")
-            GameTooltip:AddDoubleLine("|cff7ee2a2Turn-ins|r", counts.turnin, 1, 1, 1, .49, .89, .64)
-            GameTooltip:AddDoubleLine("|cff8ab8ffPick-ups|r", counts.pickup, 1, 1, 1, S.AR, S.AG, S.AB)
-
-            if counts.skip > 0 then GameTooltip:AddDoubleLine("|cffff9b92Skipped|r", counts.skip, 1, 1, 1, 1, .61, .57) end
-            if counts.dungeon > 0 then GameTooltip:AddDoubleLine("|cffff9b92Dungeon runs|r", counts.dungeon, 1, 1, 1, 1, .61, .57) end
-            if counts.flight > 0 then GameTooltip:AddDoubleLine("|cffc3a8ffFlights|r", counts.flight, 1, 1, 1, .76, .66, 1) end
-            if sess.lvl0 and sess.lvl1 and sess.lvl1 > sess.lvl0 then GameTooltip:AddDoubleLine("|cff7ee2a2Levels|r", sess.lvl0 .. " -> " .. sess.lvl1, 1, 1, 1, .49, .89, .64) end
-            if counts.death > 0 then GameTooltip:AddDoubleLine("Deaths", counts.death, .7, .74, .84, .7, .74, .84) end
-
-            GameTooltip:AddDoubleLine("Played", S.Duration(sess), .7, .74, .84, .7, .74, .84)
-            GameTooltip:AddLine(" ")
-            GameTooltip:AddLine(#zones > 0 and table.concat(zones, ", ") or "no zones recorded", .56, .6, .7, true)
-
-            if sess.note then GameTooltip:AddLine(sess.note, .95, .77, .42, true) end
-
-            GameTooltip:AddLine((counts.ev or 0) .. " events, " .. (counts.tr or 0) .. " trail points" .. (S.IsPacked(sess) and "  (packed; opens normally)" or ""), .45, .5, .6)
-            GameTooltip:AddLine("Right-click: follow, map, export, send, compare, rename, delete", .5, .8, 1, true)
-            GameTooltip:Show()
-        end)
-
-        row:SetScript("OnLeave", function() GameTooltip:Hide() end)
-
-        page.rows[i] = row
-
-        return row
-    end
-
-    page.hint = page:CreateFontString(nil, "OVERLAY", S.FONT_SMALL); page.hint:SetPoint("BOTTOMLEFT", 4, 4); page.hint:SetTextColor(.42, .46, .55)
-
-    page.hint:SetJustifyH("LEFT"); page.hint:SetWordWrap(false)
-    page.hint:SetText("Right-click: rename, delete, more")
-
-    page.imp = Button(page, "Import", 60); page.imp:SetPoint("BOTTOMRIGHT", 0, 0); page.imp:SetScript("OnClick", function() S.UI_ShowImport() end)
-    page.rest = Button(page, "Restore", 64); page.rest:SetPoint("RIGHT", page.imp, "LEFT", -4, 0); page.rest:SetScript("OnClick", function() S.Restore() end)
-
-    page.hint:SetPoint("RIGHT", page.rest, "LEFT", -6, 0)
-    page.rest:SetScript("OnEnter", function(self)
-        local t = SterlingQuestDB.trash and SterlingQuestDB.trash[1]
-
-        if not t then return end
-
-        GameTooltip:SetOwner(self, "ANCHOR_TOP"); GameTooltip:AddLine("Bring back \"" .. (t.name or "session") .. "\"", 1, 1, 1)
-        GameTooltip:AddLine(#SterlingQuestDB.trash .. " deleted session" .. (#SterlingQuestDB.trash == 1 and "" or "s") .. " kept (last 5).", .56, .6, .7)
-        GameTooltip:Show()
-    end)
-
-    page.rest:SetScript("OnLeave", function() GameTooltip:Hide() end)
 end
 
 -- The Compare tab: what differs between your log and a partner's
@@ -862,9 +727,13 @@ local function BuildCompare(page)
 
     local b2 = Button(page, "Export log", 76); b2:SetPoint("LEFT", button, "RIGHT", 4, 0)
 
-    b2:SetScript("OnClick", function() S.UI_ShowExport("log") end)
+    b2:SetScript("OnClick", function() S.UI_ShowExport() end)
 
-    local b3 = Button(page, "Everyone", 70); b3:SetPoint("LEFT", b2, "RIGHT", 4, 0)
+    local b4 = Button(page, "Import", 54); b4:SetPoint("LEFT", b2, "RIGHT", 4, 0)
+
+    b4:SetScript("OnClick", function() S.UI_ShowImport() end)
+
+    local b3 = Button(page, "Everyone", 70); b3:SetPoint("LEFT", b4, "RIGHT", 4, 0)
 
     b3:SetScript("OnClick", function() S.UI_Everyone() end)
 
@@ -1697,7 +1566,6 @@ function S.UI_PartnerInfo(name)
         { "Data", ("%.1f KB out, %.1f KB in"):format((ss.bytesOut or 0) / 1024, (ss.bytesIn or 0) / 1024), ("%.0f KB out, %.0f KB in"):format((ps.bytesOut or 0) / 1024, (ps.bytesIn or 0) / 1024) },
         { "Confirmed", ("%d"):format(ss.acks or 0), ("%d"):format(ps.acks or 0) },
         { "Resyncs", ("%d"):format(ss.resyncs or 0), ("%d"):format(ps.resyncs or 0) },
-        { "Sessions", ("%d sent, %d got"):format(ss.sessOut or 0, ss.sessIn or 0), ("%d sent, %d got"):format(ps.sessOut or 0, ps.sessIn or 0) },
         { "Their copy of mine", conf and ((confLabel or ("#" .. conf)) .. ", " .. ago(confAt)) or "nothing confirmed yet" },
         { "My copy of theirs", snap and (("#" .. tostring(snap.seq or 0)) .. (snap.label and snap.label ~= "" and (" " .. snap.label) or "") .. (snap.at and (", " .. ago(snap.at)) or "")) or "none" },
         { "Last heard", ps.lastIn and ago(ps.lastIn) or "nothing yet" },
@@ -1729,15 +1597,15 @@ function S.UI_PartnerInfo(name)
     info:Show()
 end
 
--- Options: four tabs (General, Sync, Quest status, Recording), each a scrolling page.
+-- Options: three tabs (General, Sync, Quest status), each a scrolling page.
 -- optTabs(outer) makes the tab buttons; BuildOptions fills the pages.
-local OPT_TABS = { { "general", "General" }, { "sync", "Sync" }, { "status", "Quest status" }, { "record", "Recording" } }
+local OPT_TABS = { { "general", "General" }, { "sync", "Sync" }, { "status", "Quest status" } }
 
 -- The Options window's pages
 local function BuildOptions(outer)
     local OPT_W = 448
 
-    outer.inner = {}          -- widgets UI_Update refreshes (profile preview, trash count)
+    outer.inner = {}          -- widgets UI_Update refreshes
 
     local ui = outer.inner
 
@@ -1859,8 +1727,6 @@ local function BuildOptions(outer)
     Row("Chat line when the next step changes", "chat", true)
 
     Section("Map")
-    Row("Trail on the minimap when you follow a recording", "trail", true, function() SterlingQuestDB.hideMinimapTrail = not S.Opt("trail", true) end, nil,
-        function() return not SterlingQuestDB.hideMinimapTrail end)
     Row("Show the minimap button", "mmbtn", true, function() SterlingQuestDB.hideMinimap = not S.Opt("mmbtn", true); if SterlingQuestMinimapButton then if SterlingQuestDB.hideMinimap then SterlingQuestMinimapButton:Hide() else SterlingQuestMinimapButton:Show() end end end, nil,
         function() return not SterlingQuestDB.hideMinimap end)
 
@@ -1951,7 +1817,7 @@ local function BuildOptions(outer)
     local resetAll = Button(page, "Reset all settings", 130); resetAll:SetPoint("TOPLEFT", 4, y)
 
     resetAll:SetScript("OnClick", function()
-        S.UI_Confirm("Reset all settings?", "Every option goes back to its default and the windows return to where they started. Your partners, quest data and sessions are not touched.", "Reset", function() S.ResetSettings() end)
+        S.UI_Confirm("Reset all settings?", "Every option goes back to its default and the windows return to where they started. Your partners and quest data are not touched.", "Reset", function() S.ResetSettings() end)
     end)
 
     y = y - 28
@@ -2416,72 +2282,6 @@ local function BuildOptions(outer)
 
     done("status")
 
-    use("record")
-    Section("Recording")
-    Row("Auto record when I log in", "autoRecord", false, nil, "Starts a recording on login and after a /reload, if one isn't already running.")
-    Row("Continue an unfinished recording", "autoResume", true, nil, "After a relog, disconnect or game restart, pick up where you left off instead of starting over.")
-
-    do
-        local list = {}
-
-        for _, v in ipairs(S.ResumeChoices) do list[#list + 1] = { v, S.ResumeLabel(v) } end
-
-        Choice("Continue if back within", list, function() return S.Opt("resumeWithin", 3 * 3600) end, function(v) SterlingQuestDB.opts.resumeWithin = v end)
-    end
-
-    Note("Longer than that, the old recording is saved as its own session and (with auto record on) a new one starts. A game crash only keeps what was saved at your last /reload or logout.")
-
-    Section("Deleted sessions")
-    Row("Delete for good (skip the trash)", "noTrash", false, nil, "Off: deleted sessions wait in the trash (last 5) and Restore on the Sessions page brings them back.")
-
-    local et = Button(page, "Empty the trash", 110); et:SetPoint("TOPLEFT", 4, y)
-    local etn = page:CreateFontString(nil, "OVERLAY", S.FONT_SMALL); etn:SetPoint("LEFT", et, "RIGHT", 8, 0); etn:SetTextColor(.56, .6, .7)
-
-    local function trashCount() local n = SterlingQuestDB.trash and #SterlingQuestDB.trash or 0; etn:SetText(n == 0 and "Trash is empty" or (n .. " deleted session" .. (n == 1 and "" or "s") .. " in the trash")); et:SetEnabled(n > 0) end
-
-    et:SetScript("OnClick", function()
-        local n = SterlingQuestDB.trash and #SterlingQuestDB.trash or 0
-
-        if n == 0 then return end
-
-        S.UI_Prompt("Empty the trash?", n .. " deleted session" .. (n == 1 and "" or "s") .. " will be gone for good. This can't be undone.", nil, "Empty", function() S.EmptyTrash(); trashCount() end)
-        save.eb:Hide()
-    end)
-
-    et:SetScript("OnShow", trashCount); trashCount()
-
-    ui.trashCount = trashCount
-    y = y - 28
-
-    Section("Old sessions")
-
-    local packNote
-
-    -- How much packing old sessions has saved, shown under the option
-    local function packText()
-        if not packNote then return end
-
-        local n, before, after, waiting = S.PackStats()
-        local t = n == 0 and "Nothing packed yet." or ((n == 1 and "1 session packed" or (n .. " sessions packed")) .. (before > 0 and (": %d KB down to %d KB."):format(math.ceil(before / 1024), math.ceil(after / 1024)) or "."))
-
-        if waiting > 0 and S.Opt("packOld", true) then t = t .. " " .. waiting .. " waiting; they go one at a time while you play." end
-
-        packNote:SetText(t)
-    end
-
-    Row("Pack sessions older than 30 days", "packOld", true, function()
-        if S.Opt("packOld", true) then S.PackSoon(2) else local n = S.UnpackAll(); if n > 0 then msg(n .. " session" .. (n == 1 and "" or "s") .. " unpacked.") end end
-
-        packText()
-    end, "Squeezes an old session's trail and events into one compressed block so your saved data stays small and logging in stays quick. Nothing is lost: a packed session opens by itself when you follow, map, export or send it. Partner quest data is never packed or trimmed.")
-
-    packNote = Note("Nothing packed yet.")
-
-    page:HookScript("OnShow", packText); packText()
-
-    ui.packText = packText
-
-    done("record")
     outer.ShowTab(outer.tab or "general")
 end
 
@@ -2767,7 +2567,7 @@ local function BuildCatchup(page)
     page.planEmpty = page.plan:CreateFontString(nil, "OVERLAY", S.FONT_SMALL); page.planEmpty:SetPoint("TOP", 0, -30); page.planEmpty:SetWidth(300); page.planEmpty:SetJustifyH("CENTER"); page.planEmpty:SetTextColor(.5, .55, .65)
 
     -- buttons
-    page.start = Button(page, "Start path", 86); page.start:SetPoint("BOTTOMLEFT", 0, 0)   -- same spot and spacing as the Path and Sessions rows
+    page.start = Button(page, "Start path", 86); page.start:SetPoint("BOTTOMLEFT", 0, 0)   -- same spot and spacing as the Path row
 
     page.start:SetScript("OnClick", function() if S.catchupWho and page.zone then if S.CatchupStart(S.catchupWho, page.zone) then S.UI_Tab("path") end end end)
 
@@ -2913,7 +2713,7 @@ local function UpdateCatchup(page)
     page.zoneBox:SetHeight(page.zoneVisible * page.ZH + 4)
 
     if not S.HasAddon("Questie") or (who and zones == nil) then
-        page.zoneEmpty:SetText("|cffffd100Catch-up needs Questie|r\nIt reads Questie's quest database to work out what you're missing. Install or enable Questie, then /reload. Sync, Compare, Path and recording all work without it."); page.zoneEmpty:Show()
+        page.zoneEmpty:SetText("|cffffd100Catch-up needs Questie|r\nIt reads Questie's quest database to work out what you're missing. Install or enable Questie, then /reload. Sync and Compare work without it."); page.zoneEmpty:Show()
         page.summary:SetText(""); page.planEmpty:SetText(""); page.start:SetEnabled(false); page.map:SetEnabled(false); page.stop:SetShown(S.catchupLabel ~= nil)
 
         return
@@ -3189,14 +2989,14 @@ local function pathPlaces()
     for i = S.CurrentIndex(), #S.steps do
         local step = S.steps[i]
 
-        if not SterlingQuestDB.manual[i] and not S.StepSatisfied(step, i) then
+        if not SterlingQuestDB.manual[i] and not S.StepSatisfied(step) then
             if step.kind == "deliver" then
                 local from, to = (step.npc or ""):match("^(.-) >> (.*)$")
 
                 if not S.log[step.qid] then add(i, step, "pickup", from, step.map, step.x, step.y) end
 
                 add(i, step, "turnin", to, step.tmap, step.tx, step.ty)
-            elseif step.kind == "pickup" or step.kind == "turnin" or step.kind == "do" then add(i, step, step.kind, step.npc, step.map, step.x, step.y) end
+            else add(i, step, step.kind, step.npc, step.map, step.x, step.y) end
         end
     end
 
@@ -3244,6 +3044,11 @@ function S.UI_ListMap(tag)
     if not (title and map) then msg("Nothing to show on the map.") return end
 
     S.ViewerShowPlaces(title, places, map, tag)
+end
+
+-- The path you're on, on the map (Map on the Path tab, the minimap button, the key binding)
+function S.UI_PathMap()
+    if S.catchupLabel then S.UI_ListMap({ what = "path" }) else msg("No path yet. Start one on the Catch-up tab.") end
 end
 
 -- Keeps the map in step while it shows the list or the path: quests picked up or handed in, another zone picked in Catch-up
@@ -3948,7 +3753,7 @@ local function BuildMain()
     main.ver = main.head:CreateFontString(nil, "OVERLAY", S.FONT_SMALL); main.ver:SetText("v" .. ver); main.ver:SetTextColor(.53, .57, .65)
 
     -- tabs: Blizzard's bottom tabs in the WoW skin (hanging under the window), our own strip in navy
-    local TABS = { { "catchup", "Catch-up" }, { "path", "Path" }, { "sessions", "Sessions" }, { "sync", "Sync" } }
+    local TABS = { { "catchup", "Catch-up" }, { "path", "Path" }, { "sync", "Sync" } }
     local blizz = {}
 
     for i, t in ipairs(TABS) do
@@ -3970,7 +3775,7 @@ local function BuildMain()
     else
         pagesTop = -64
 
-        local xs = { 8, 94, 172, 254 }; local ws = { 84, 76, 80, 76 }
+        local xs = { 8, 94, 172 }; local ws = { 84, 76, 76 }
 
         for i, t in ipairs(TABS) do Tab(main, t[1], t[2], xs[i], ws[i]) end
 
@@ -3986,16 +3791,6 @@ local function BuildMain()
 
     main.pagesTop = pagesTop
 
-    -- recording indicator in the title bar (used in the compact view); click toggles recording
-    main.recbtn = CreateFrame("Button", nil, main); main.recbtn:SetSize(70, 20); main.recbtn:SetPoint("LEFT", main.title, "LEFT", 70, 0)
-    main.recbtn.dot = main.recbtn:CreateTexture(nil, "ARTWORK"); main.recbtn.dot:SetSize(9, 9); main.recbtn.dot:SetPoint("LEFT", 0, 0); main.recbtn.dot:SetColorTexture(.5, .5, .55, 1)
-    main.recbtn.text = main.recbtn:CreateFontString(nil, "OVERLAY", S.FONT_SMALL); main.recbtn.text:SetPoint("LEFT", main.recbtn.dot, "RIGHT", 5, 0); main.recbtn.text:SetTextColor(.7, .74, .84)
-
-    main.recbtn:SetScript("OnClick", function() S.ConfirmStop() end)
-    main.recbtn:SetScript("OnEnter", function(self) GameTooltip:SetOwner(self, "ANCHOR_BOTTOM"); GameTooltip:AddLine(S.IsRecording() and "Recording. Click to stop." or "Not recording. Click to start."); GameTooltip:Show() end)
-    main.recbtn:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    main.recbtn:Hide()
-
     -- version warning strip, hangs below the window so no tab has to make room for it
     main.notice = Box(main); main.notice:SetPoint("BOTTOMLEFT", main, "TOPLEFT", 0, 2); main.notice:SetPoint("BOTTOMRIGHT", main, "TOPRIGHT", 0, 2); main.notice:SetHeight(24)
 
@@ -4005,7 +3800,7 @@ local function BuildMain()
 
     main.notice:Hide()
 
-    for _, key in ipairs({ "path", "sessions", "sync", "catchup" }) do
+    for _, key in ipairs({ "path", "sync", "catchup" }) do
         local page = CreateFrame("Frame", nil, main); page:SetPoint("TOPLEFT", 12, main.pagesTop - 4); page:SetPoint("BOTTOMRIGHT", -12, 12); page:Hide()
 
         page:SetFrameLevel(main:GetFrameLevel() + 3)
@@ -4015,7 +3810,7 @@ local function BuildMain()
 
     BuildPath(pages.path)
 
-    builders.sessions, builders.sync, builders.catchup = BuildSessions, BuildSync, BuildCatchup
+    builders.sync, builders.catchup = BuildSync, BuildCatchup
 
     -- Options button in the title bar, left of the X
     main.optBtn = Button(main.top, "Options", 62); main.optBtn:SetPoint("RIGHT", main.close, "LEFT", -4, 0); main.optBtn:SetScale(.85)
@@ -4029,34 +3824,17 @@ local function BuildMain()
     main.helpBtn:SetScript("OnEnter", function(self) GameTooltip:SetOwner(self, "ANCHOR_BOTTOM"); GameTooltip:SetText("Help"); GameTooltip:AddLine("How everything works, the tour, and troubleshooting.", 1, 1, 1, true); GameTooltip:Show() end)
     main.helpBtn:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
-    main.titleFull = main.title:GetText()
-
     -- title on the left, then (right-aligned) the version, Help, Options and the X: nothing can run into anything
     main.ver:SetPoint("RIGHT", main.helpBtn, "LEFT", -8, 0)
     main.right:ClearAllPoints(); main.right:SetPoint("RIGHT", main.ver, "LEFT", -8, 0)
     main:Restore()
     S.UI_ApplyOptions()
 
-    -- live timer while recording
+    -- the Sync tab counts along (seconds ago, progress)
     local acc = 0
 
-    main:SetScript("OnUpdate", function(_, dt) acc = acc + dt; if acc > 1 then acc = 0; if main:IsShown() and (S.IsRecording() or current == "sync") then S.UI_Update() end end end)
+    main:SetScript("OnUpdate", function(_, dt) acc = acc + dt; if acc > 1 then acc = 0; if main:IsShown() and current == "sync" then S.UI_Update() end end end)
 end
-
--- A step's text for the Path list
-local function StepText(step)
-    if step.kind == "objective" then return step.text or ((step.quest or "Quest") .. " |cff8a93a8objective|r") end
-    if step.kind == "note" then return step.text or "" end
-    if step.kind == "dungeon" then return "Ran " .. (step.text or "dungeon") end
-    if step.kind == "flight" or step.kind == "ride" then return step.from and (step.from .. " to " .. (step.text or "")) or (step.text or "") end
-    if step.kind == "hearth" then return "to " .. (step.text or "") .. ((step.from and step.from ~= "Hearthstone") and ("  (" .. step.from .. ")") or "") end
-    if step.kind == "travel" then return step.text or step.subzone or "" end
-    if step.kind == "ding" then return "Level " .. step.level end
-
-    return step.quest or ""
-end
-
-local QUEST_KINDS = { pickup = true, turnin = true, deliver = true, ["do"] = true, objective = true }
 
 -- Fills the Path tab
 local function UpdatePath(page)
@@ -4073,33 +3851,8 @@ local function UpdatePath(page)
         if page.auto then page.auto:SetChecked(SterlingQuestDB.path) end
     end
 
-    local rb = page.rec
-    local rec = S.Recording()
-
-    if rec then
-        rb:SetBackdropColor(1, .3, .3, .1); rb:SetBackdropBorderColor(1, .4, .4, .35); rb.dot:Show()
-        rb.text:SetText("Recording"); rb.text:SetTextColor(S.TR, S.TG, S.TB)
-        rb.meta:SetText(S.Duration(rec) .. "  |  " .. #rec.events .. " events")
-        rb.btn:SetText("Stop"); rb.note:Show()
-    else
-        rb:SetBackdropColor(1, 1, 1, .03); rb:SetBackdropBorderColor(.23, .27, .37, 1); rb.dot:Hide()
-        rb.text:SetText("Not recording"); rb.text:SetTextColor(.56, .6, .7)
-        rb.meta:SetText("")
-        rb.btn:SetText("Record"); rb.note:Hide()
-    end
-
-    if rec then main.recbtn.dot:SetColorTexture(1, .3, .3, 1); main.recbtn.text:SetText("|cffff8080REC|r " .. S.Duration(rec))
-    else main.recbtn.dot:SetColorTexture(.5, .5, .55, 1); main.recbtn.text:SetText("not recording") end
-    main.recbtn:SetWidth(main.recbtn.text:GetStringWidth() + 16)
-
-    -- the small view's title row is shared with the timer: the version shows only while it fits beside it
-    local timerRight, verLeft = main.recbtn:GetRight(), main.ver:GetLeft()
-
-    main.ver:SetShown(not (main.recbtn:IsShown() and timerRight and verLeft and timerRight + 6 > verLeft))
-
-    local sess = S.FindSession(SterlingQuestDB.following)
-
-    page.clear:SetShown(sess ~= nil or S.catchupLabel ~= nil or #S.steps > 0)
+    page.clear:SetShown(S.catchupLabel ~= nil or #S.steps > 0)
+    page.b3:SetEnabled(S.catchupLabel ~= nil)
 
     local i = S.CurrentIndex()
     local step = S.steps[i]
@@ -4108,21 +3861,7 @@ local function UpdatePath(page)
 
     local stepTxt = step and ("  |cff8a93a8step " .. i .. " of " .. #S.steps .. "|r") or ""
 
-    if sess then
-        page.follow:SetText("Following |cff8ab8ff" .. sess.char .. " - " .. sess.name .. "|r" .. stepTxt)
-
-        local d = S.TrailDistance()
-
-        if d then
-            page.chip:Show(); page.chip:Set(d < 2.5 and "turnin" or "skip"); page.chip.text:SetText(d < 2.5 and "ON TRAIL" or ((S.ColorBlind() and "! " or "") .. "OFF TRAIL"))
-            page.chip:SetWidth(page.chip.text:GetStringWidth() + 14)
-            page.dist:SetText(d < 2.5 and "" or ("%.1f away"):format(d))
-        else page.chip:Hide(); page.dist:SetText("trail in another zone") end
-    elseif S.catchupLabel then
-        page.follow:SetText("|cff8ab8ff" .. S.catchupLabel .. "|r" .. stepTxt); page.chip:Hide(); page.dist:SetText("")
-    else
-        page.follow:SetText("Not following a session"); page.chip:Hide(); page.dist:SetText("")
-    end
+    page.follow:SetText(S.catchupLabel and ("|cff8ab8ff" .. S.catchupLabel .. "|r" .. stepTxt) or "")
 
     local card = page.card
     local busy, going
@@ -4131,15 +3870,14 @@ local function UpdatePath(page)
     if going then busy = nil end
 
     -- a path through every zone takes a moment to work out
-    if busy then page.follow:SetText("|cff8ab8ff" .. busy .. "|r"); page.chip:Hide(); page.dist:SetText("") end
+    if busy then page.follow:SetText("|cff8ab8ff" .. busy .. "|r") end
 
     if step then
-        card.pill:Set(step.kind); card.q:SetText(StepText(step))
+        card.pill:Set(step.kind); card.q:SetText(step.quest or "")
 
         local bits = {}
 
         if step.npc and step.npc ~= "" then bits[#bits + 1] = step.npc end
-        if step.kind == "objective" and step.quest then bits[#bits + 1] = step.quest end
 
         -- what's left to do for the quest, from your log
         if step.kind == "do" and S.log[step.qid] then
@@ -4148,13 +3886,11 @@ local function UpdatePath(page)
             end
         end
 
-        if step.t then bits[#bits + 1] = "at " .. S.Clock(step.t) end
-
         card.npc:SetText(table.concat(bits, "  |cff55607a|||r  "))
 
         local here = C_Map and C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player")
 
-        if step.map and step.kind ~= "dungeon" then
+        if step.map then
             local zone = S.MapName(step.map)
 
             if step.place then zone = "|cff8ab8ff" .. step.place .. "|r, entrance in " .. zone
@@ -4171,15 +3907,15 @@ local function UpdatePath(page)
 
         local width = (i - 1) / math.max(1, #S.steps) * card:GetWidth(); page.prog:SetShown(width >= 1); page.prog:SetWidth(math.max(1, width))
     elseif #S.steps == 0 then
-        card.pill:Set("travel"); card.q:SetText(sess and "Nothing left to do" or busy and "Working out the path" or "No path yet"); card.way:SetText("")
-        card.npc:SetText(busy and "Your next step shows here in a moment." or sess and "You've done everything in this session." or "Import a friend's session string, or pick one in Sessions and press Follow.")
+        card.pill:Set("none"); card.q:SetText(busy and "Working out the path" or "No path yet"); card.way:SetText("")
+        card.npc:SetText(busy and "Your next step shows here in a moment." or "Pick a friend and a zone in Catch-up, then press Start path.")
         page.prog:SetWidth(1); page.prog:Hide()
     else
         local _, after
 
-        if S.catchupLabel and not sess and S.CatchupNext then _, after = S.CatchupNext() end
+        if S.catchupLabel and S.CatchupNext then _, after = S.CatchupNext() end
 
-        card.pill:Set("ding"); card.q:SetText("Caught up"); card.npc:SetText(after or ("Every step in this " .. (sess and "session" or "path") .. " is done.")); card.way:SetText("")
+        card.pill:Set("done"); card.q:SetText("Caught up"); card.npc:SetText(after or "Every step in this path is done."); card.way:SetText("")
         page.prog:SetWidth(card:GetWidth()); page.prog:Show()
     end
 
@@ -4189,7 +3925,7 @@ local function UpdatePath(page)
 
     local compact = not SterlingQuestDB.opts.expanded
 
-    -- compact: no tabs, no record bar; the "Following" line sits right under the title
+    -- compact: no tabs, the page right under the title
     if page.compactState ~= compact then
         page.compactState = compact
 
@@ -4198,31 +3934,8 @@ local function UpdatePath(page)
         if main.sep then main.sep:SetShown(not compact) end
         if main.inset then main.inset:SetPoint("TOPLEFT", 6, compact and -30 or (main.pagesTop + 2)) end
 
-        page.rec:SetShown(not compact)
-        main.recbtn:SetShown(compact)
-
-        -- the small view shares the title row with the recording timer: shorter title, no "?" (Help is in Options)
-        main.title:SetText(compact and "Sterling" or main.titleFull)
-        main.helpBtn:SetShown(not compact)
-        main.ver:ClearAllPoints(); main.ver:SetPoint("RIGHT", compact and main.optBtn or main.helpBtn, "LEFT", -8, 0)
-        main.recbtn:ClearAllPoints(); main.recbtn:SetPoint("LEFT", main.title, "LEFT", (main.title:GetStringWidth() or 54) + 10, 0)
         page.tlline:SetShown(not compact)
-        page:ClearAllPoints()
-
-        if compact then
-            page:SetPoint("TOPLEFT", 12, -38); page:SetPoint("BOTTOMRIGHT", -12, 12)
-            page.follow:ClearAllPoints(); page.follow:SetPoint("TOPLEFT", page, "TOPLEFT", 4, -2); page.follow:SetPoint("RIGHT", page.dist, "LEFT", -8, 0)
-            page.chip:ClearAllPoints(); page.chip:SetPoint("TOPRIGHT", page, "TOPRIGHT", 0, -1)
-            page.card:ClearAllPoints(); page.card:SetPoint("TOPLEFT", page, "TOPLEFT", 0, -20); page.card:SetPoint("TOPRIGHT", page, "TOPRIGHT", 0, -20)
-        else
-            page:SetPoint("TOPLEFT", 12, main.pagesTop - 4); page:SetPoint("BOTTOMRIGHT", -12, 12)
-            page.follow:ClearAllPoints(); page.follow:SetPoint("TOPLEFT", page.rec, "BOTTOMLEFT", 4, -9); page.follow:SetPoint("RIGHT", page.dist, "LEFT", -8, 0)
-            page.chip:ClearAllPoints(); page.chip:SetPoint("RIGHT", page.rec, "BOTTOMRIGHT", 0, -15)
-            page.card:ClearAllPoints(); page.card:SetPoint("TOPLEFT", page.rec, "BOTTOMLEFT", 0, -28); page.card:SetPoint("TOPRIGHT", page.rec, "BOTTOMRIGHT", 0, -28)
-        end
-
-        page.b4:SetShown(not compact)   -- Import only in the full view
-        page.b3:ClearAllPoints(); if compact then page.b3:SetPoint("BOTTOMRIGHT", 0, 0) else page.b3:SetPoint("RIGHT", page.b4, "LEFT", -4, 0) end
+        page:ClearAllPoints(); page:SetPoint("TOPLEFT", 12, compact and -38 or (main.pagesTop - 4)); page:SetPoint("BOTTOMRIGHT", -12, 12)
     end
 
     fitWindow(compact and 38 + 20 + 58 + 8 + 21 + 12)
@@ -4258,17 +3971,17 @@ local function UpdatePath(page)
             shown = r; row:Show(); row.pill:Set(nextStep.kind)
 
             -- a quest step further down that you've already finished (out of order) says done too
-            local isDone = idx < i or (idx > i and nextStep.qid ~= nil and QUEST_KINDS[nextStep.kind] and S.StepSatisfied(nextStep, idx) and true or false)
+            local isDone = idx < i or (idx > i and S.StepSatisfied(nextStep) and true or false)
 
             row.done, row.isCurrent = isDone, (idx == i)
 
             row.cur:SetShown(idx == i)
 
             local before = S.steps[idx - 1] or {}
-            local zoneTag = (nextStep.map and nextStep.kind ~= "dungeon" and (nextStep.map ~= before.map or nextStep.place ~= before.place)) and ("  |cff8ab8ff" .. (nextStep.place or S.MapName(nextStep.map)) .. "|r") or ""
+            local zoneTag = (nextStep.map and (nextStep.map ~= before.map or nextStep.place ~= before.place)) and ("  |cff8ab8ff" .. (nextStep.place or S.MapName(nextStep.map)) .. "|r") or ""
 
-            row.text:SetText(StepText(nextStep) .. ((nextStep.kind == "objective" and nextStep.text and nextStep.quest) and ("  |cff8a93a8" .. nextStep.quest .. "|r") or "") .. (nextStep.npc and nextStep.npc ~= "" and ("  |cff8a93a8" .. nextStep.npc .. "|r") or "") .. zoneTag)
-            row.time:SetText(isDone and ("|cff7ee2a2" .. S.Mark("good") .. "done|r") or (nextStep.t and S.Clock(nextStep.t) or ""))
+            row.text:SetText((nextStep.quest or "") .. (nextStep.npc and nextStep.npc ~= "" and ("  |cff8a93a8" .. nextStep.npc .. "|r") or "") .. zoneTag)
+            row.time:SetText(isDone and ("|cff7ee2a2" .. S.Mark("good") .. "done|r") or "")
             row:SetAlpha(isDone and .55 or 1)
             row.dotl:SetVertexColor(isDone and .3 or .33, isDone and .6 or .38, isDone and .4 or .5, 1)
         else row:Hide() end
@@ -4279,55 +3992,6 @@ local function UpdatePath(page)
     -- the "earlier / more" line is gone: the scroll bar shows it, and the follow line says "step x of y"
     page.scrollHint:SetText("")
     page.tlline:SetHeight(math.max(1, shown * (page.lastGap or 18) - 6))
-end
-
--- Fills the Sessions tab
-local function UpdateSessions(page)
-    local rec = S.Recording()
-
-    page.recbtn:SetText(rec and "Stop" or "Record")
-    page.recstate:SetText(rec and ("|cffff6060Recording|r " .. S.Duration(rec)) or "Not recording")
-
-    local list = SterlingQuestDB.sessions
-
-    page.rest:SetShown(SterlingQuestDB.trash ~= nil and #SterlingQuestDB.trash > 0)
-    page.count:SetText(#list .. (#list == 1 and " session" or " sessions"))
-
-    fitWindow()
-
-    local wider, taller = extraSize()
-
-    page.visible = SROWS + math.floor(taller / SROW_H)
-    page.offset = math.max(0, math.min(page.offset or 0, math.max(0, #list - page.visible)))
-
-    page.listArea:SetHeight(page.visible * SROW_H - 4)
-    page.sb:Set(page.offset, page.visible, #list)
-
-    for i = 1, math.max(page.visible, #page.rows) do
-        local row, sess = page.Row(i), i <= page.visible and list[page.offset + i] or nil
-
-        row.sess = sess
-
-        if sess then
-            row:Show(); row.meta:SetWidth(190 + wider)
-
-            local mine = not sess.imported
-
-            row.accent:SetColorTexture(mine and .54 or .49, mine and .72 or .89, mine and 1 or .64, 1)
-            row.nm:SetText(sess.name)
-            row.meta:SetText(S.SessionSummary(sess))
-            row.who:SetText(mine and "|cff8ab8ffyou|r" or ("|cff7ee2a2" .. sess.char .. "|r"))
-
-            local following = SterlingQuestDB.following == sess.id
-
-            row.b1:SetText(mine and "Export" or (following and "Stop" or "Follow"))
-            row.b1:SetScript("OnClick", function()
-                if mine then S.UI_ShowExport(sess.id) elseif following then S.StopFollowing(); S.UI_Update() else S.FollowSession(sess, true); S.UI_Tab("path") end
-            end)
-
-            row.b2:SetScript("OnClick", function() S.MapSetSession(sess); S.MapToggle() end)
-        else row:Hide() end
-    end
 end
 
 -- The next free line in the Compare tab
@@ -4448,14 +4112,13 @@ end
 -- Updates whatever is showing
 function S.UI_Update()
     if main and (main.testTag or S.testMode) then S.UI_TestTag() end
-    if not main or not main:IsShown() then S.Safe("the map's quest list", refreshListMap); if SterlingQuestMinimapButton then S.UI_MinimapState() end return end
+    if not main or not main:IsShown() then S.Safe("the map's quest list", refreshListMap) return end
 
     versionNotice()
 
     -- a tab that hasn't been built yet (right after Apply rebuilds the windows) gets built before it's filled in
     if builders[current] and pages[current] then local b = builders[current]; builders[current] = nil; b(pages[current]) end
     if current == "path" then S.Safe("the Path tab", UpdatePath, pages.path)
-    elseif current == "sessions" then S.Safe("the Sessions tab", UpdateSessions, pages.sessions)
     elseif current == "sync" then S.Safe("the Sync tab", UpdateSync, pages.sync)
     elseif current == "catchup" then if catchupNow() then S.Safe("the Catch-up tab", UpdateCatchup, pages.catchup) end
     end
@@ -4468,13 +4131,9 @@ function S.UI_Update()
         local page = pages.options.inner
 
         for _, checkbox in ipairs(page.checks) do checkbox.Sync() end
-
-        if page.trashCount then page.trashCount() end
-        if page.packText then page.packText() end
     end
 
     refreshProfile()
-    S.UI_MinimapState()
 end
 
 -- Compare: its own window, opened from a partner's right-click menu (or /st compare)
@@ -4878,10 +4537,10 @@ function S.ShowMenu(items, anchor, level)
 end
 
 ---------------------------------------------------------------------------
--- Save dialog, rename, session menu
+-- Small pop-ups: a question, or one line to type
 ---------------------------------------------------------------------------
 local function BuildSave()
-    save = Window("SterlingQuestSaveFrame", 250, 120, "Save session?")
+    save = Window("SterlingQuestSaveFrame", 250, 120, "")
 
     save:SetFrameStrata("DIALOG")
 
@@ -4916,36 +4575,6 @@ local function fitSave()
     save:SetHeight(40 + h + 8 + 22 + 44)
 end
 
--- The session is already saved when this opens; it only names it (or deletes it, with a second click).
-function S.UI_SaveDialog(sess)
-    save.eb:Show()
-    save.title:SetText("Saved. Name it?")
-    save.meta:SetText(S.Duration(sess) .. "  |  " .. #sess.events .. " events  |  " .. #sess.trail .. " trail points")
-    save.eb:SetText(sess.name or "")
-    save.ok:SetText("OK")
-    save.ok:SetScript("OnClick", function() local n = save.eb:GetText(); if n ~= "" then sess.name = n end; save:Hide(); S.UI_Update() end)
-    save.no:SetText("Delete"); save.no:Show()
-
-    local armed = false
-
-    save.no:SetScript("OnClick", function()
-        if not armed then armed = true; save.no:SetText("Sure?"); return end
-
-        save:Hide(); S.DeleteSession(sess); msg("Deleted. /st restore brings it back."); S.UI_Update()
-    end)
-
-    fitSave(); save:Show()
-end
-
--- Stopping from a small control (title bar dot, minimap coin) asks first.
-function S.ConfirmStop()
-    if not S.IsRecording() then S.RecordStart() return end
-
-    S.UI_Prompt("Stop recording?", S.Duration(S.Recording()) .. " recorded so far. It will be saved.", nil, "Stop", function() S.RecordStop() end)
-
-    if save.eb then save.eb:Hide() end
-end
-
 -- Yes/no question built on the save window (no text box).
 function S.UI_Confirm(title, hint, okText, onOk)
     save.title:SetText(title)
@@ -4971,77 +4600,6 @@ function S.UI_Prompt(title, hint, default, okText, onOk)
     save.ok:SetScript("OnClick", function() local v = save.eb:GetText(); save:Hide(); onOk(v) end)
     save.no:SetScript("OnClick", function() save:Hide() end)
     fitSave(); save:Show(); save.eb:SetFocus()
-end
-
--- Asks for a session's new name
-function S.UI_Rename(sess)
-    save.eb:Show()
-    save.title:SetText("Rename session")
-    save.meta:SetText(S.SessionSummary(sess))
-    save.eb:SetText(sess.name or "")
-    save.ok:SetText("Rename"); save.no:SetText("Cancel"); save.no:Show()
-    save.ok:SetScript("OnClick", function()
-        local n = (save.eb:GetText() or ""):gsub("[%^:;,|~]", " "):gsub("%s+", " "):gsub("^ ", ""):gsub(" $", "")
-
-        if n ~= "" then sess.name = n:sub(1, 40) end
-
-        save:Hide(); S.UI_Update()
-    end)
-
-    save.no:SetScript("OnClick", function() save:Hide() end)
-    fitSave(); save:Show(); save.eb:SetFocus(); save.eb:HighlightText()
-end
-
--- Asks before deleting a session
-function S.UI_ConfirmDelete(sess)
-    S.UI_Prompt("Delete session?", "\"" .. (sess.name or "session") .. "\" (" .. (sess.imported and ("from " .. (sess.char or "?")) or "yours") .. ", " .. S.Duration(sess) .. ")." .. (S.Opt("noTrash", false) and " This can't be undone." or " Restore on the Sessions page brings it back."), nil, "Delete",
-        function() S.DeleteSession(sess); msg("Deleted \"" .. (sess.name or "session") .. "\"."); S.UI_Update() end)
-    save.eb:Hide()
-end
-
--- The right-click menu on a session
-function S.UI_SessionMenu(sess)
-    local menu =
-    {
-        { text = sess.name, isTitle = true, notCheckable = true },
-        { text = "Follow", notCheckable = true, func = function() S.FollowSession(sess, true); S.UI_Tab("path") end },
-        { text = "Show on map", notCheckable = true, func = function() S.MapSetSession(sess); S.MapToggle() end },
-        { text = "Export string", notCheckable = true, func = function() S.UI_ShowExport(sess.id) end },
-        { text = "Send to partner / group", notCheckable = true, func = function() S.SendSession(sess) end },
-        { text = "Rename", notCheckable = true, func = function() S.UI_Rename(sess) end },
-        { text = "Merge with...", notCheckable = true, hasArrow = true, menuList = (function()
-                local sub = {}
-
-                for _, other in ipairs(SterlingQuestDB.sessions) do
-                    if other ~= sess then sub[#sub + 1] = { text = other.name .. "  (" .. S.Duration(other) .. ")", notCheckable = true,
-                        func = function() local m = S.MergeSessions(sess, other); msg("Merged into \"" .. m.name .. "\"."); S.UI_Update() end } end
-                end
-
-                if #sub == 0 then sub[1] = { text = "no other sessions", notCheckable = true, disabled = true } end
-
-                return sub
-            end)() },
-        { text = "Compare with...", notCheckable = true, hasArrow = true, menuList = (function()
-                local sub = {}
-
-                for _, other in ipairs(SterlingQuestDB.sessions) do
-                    if other ~= sess then sub[#sub + 1] = { text = other.name .. "  (" .. (other.char or "?") .. ", " .. S.Duration(other) .. ")", notCheckable = true,
-                        func = function() if S.ViewerCompare then S.ViewerCompare(sess, other) end end } end
-                end
-
-                if #sub == 0 then sub[1] = { text = "no other sessions", notCheckable = true, disabled = true } end
-
-                return sub
-            end)() },
-        { text = "Delete", danger = true, func = function() S.UI_ConfirmDelete(sess) end },
-    }
-
-    local trail = SterlingQuestDB.trash and SterlingQuestDB.trash[1]
-
-    if trail then menu[#menu + 1] = { text = "Restore \"" .. (trail.name or "session") .. "\"", func = function() S.Restore() end } end
-    if SterlingQuestDB.following == sess.id then menu[2] = { text = "Stop following", notCheckable = true, func = function() S.StopFollowing(); S.UI_Update() end } end
-
-    S.ShowMenu(menu, "cursor")
 end
 
 ---------------------------------------------------------------------------
@@ -5091,24 +4649,11 @@ local function BuildBox()
     local button = Button(box, "Close", 60); button:SetPoint("RIGHT", box.ok, "LEFT", -4, 0); button:SetScript("OnClick", function() box:Hide() end)
 end
 
--- what: a session id/name, "log" for the quest snapshot, or empty (latest own session, else log)
-function S.UI_ShowExport(what)
-    local text, label
+-- The Export box: your quest log as a string
+function S.UI_ShowExport()
+    local text = S.MakeSnapshot()
 
-    if what == "log" then
-        text, label = S.MakeSnapshot(), "quest log"
-    else
-        local sess = S.FindSession(what)
-
-        if not sess and (what == nil or what == "") then
-            for _, session in ipairs(SterlingQuestDB.sessions) do if not session.imported then sess = session break end end
-        end
-
-        if sess then text, label = S.EncodeSession(sess), "session \"" .. sess.name .. "\""
-        else text, label = S.MakeSnapshot(), "quest log (no sessions recorded yet)" end
-    end
-
-    box.title:SetText("Export: " .. label)
+    box.title:SetText("Export: quest log")
     box.hint:SetText("Ctrl+C to copy, send it to your friend, they paste it into Import.  (" .. #text .. " characters)")
     box.eb:SetText(text); box.ok:Hide(); box:Show(); box.placeholder:Hide()
     box.eb:SetFocus(); box.eb:HighlightText()
@@ -5116,7 +4661,7 @@ end
 
 -- The Import box
 function S.UI_ShowImport()
-    box.title:SetText("Import"); box.hint:SetText("Paste a session (SES1...) or quest-log (STR3...) string, then Import.")
+    box.title:SetText("Import"); box.hint:SetText("Paste a friend's quest-log string (STR3...), then Import.")
     box.eb:SetText(""); box.ok:Show(); box:Show(); box.placeholder:Show(); box.eb:SetFocus(); box.eb:SetCursorPosition(0)
 end
 
@@ -5216,7 +4761,7 @@ local function offlineImport(f)
 
     if not packed then
         if need > 0 then f.result:SetText("|cfff3c56b" .. S.Mark("warn") .. "Got part " .. got .. " of " .. need .. ".|r Paste the other part" .. (need - got == 1 and "" or "s") .. " after it (any order), then Import.")
-        else f.result:SetText("|cffff9b92" .. S.Mark("bad") .. "No offline sync string in there.|r It starts with STO1: (a session or quest-log string goes in Import on the Path tab).") end
+        else f.result:SetText("|cffff9b92" .. S.Mark("bad") .. "No offline sync string in there.|r It starts with STO1: (a quest-log string goes in Import in the Compare window).") end
         return
     end
 
@@ -5364,8 +4909,6 @@ local function BuildMinimap()
     local icon = mm:CreateTexture(nil, "ARTWORK"); icon:SetAllPoints(); icon:SetTexture("Interface\\AddOns\\Sterling\\Media\\icon")
     local hl = mm:CreateTexture(nil, "HIGHLIGHT"); hl:SetAllPoints(); hl:SetTexture("Interface\\AddOns\\Sterling\\Media\\icon"); hl:SetBlendMode("ADD"); hl:SetAlpha(0.35)
 
-    mm.dot = mm:CreateTexture(nil, "OVERLAY", nil, 7); mm.dot:SetSize(11, 11); mm.dot:SetPoint("TOPRIGHT", -3, -3); mm.dot:SetTexture("Interface\\COMMON\\Indicator-Red"); mm.dot:Hide()
-
     -- Follows the minimap's edge: round, square (square map addons set GetMinimapShape) and the corner/side shapes.
     -- true = that quarter is round. Quarters: 1 bottom-right, 2 bottom-left, 3 top-right, 4 top-left.
     local SHAPES =
@@ -5422,27 +4965,18 @@ local function BuildMinimap()
 
     mm:SetScript("OnDragStop", function(self) self:SetScript("OnUpdate", nil) end)
     mm:SetScript("OnClick", function(_, btn)
-        if IsShiftKeyDown() then S.ConfirmStop()
-        elseif btn == "RightButton" then S.MapToggle() else S.UI_Toggle() end
+        if btn == "RightButton" then S.UI_PathMap() else S.UI_Toggle() end
     end)
 
     mm:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_LEFT"); GameTooltip:AddLine("|TInterface\\AddOns\\Sterling\\Media\\icon:16:16:0:0|t Sterling Quest Sync")
 
-        local rec = S.Recording()
-
-        if rec then GameTooltip:AddLine("|cffff6060Recording|r " .. S.Duration(rec) .. ", " .. #rec.events .. " events") end
-
         local step = S.steps[S.CurrentIndex()]
 
         if step then GameTooltip:AddLine("Next: " .. S.StepLabel(step), .8, .83, .9, true) end
 
-        local d = S.TrailDistance()
-
-        if d then GameTooltip:AddLine(d < 2.5 and "On trail" or ("Off trail by " .. ("%.1f"):format(d)), .49, .89, .64) end
-
         GameTooltip:AddLine(" ")
-        GameTooltip:AddLine("Left: window   Right: map   Shift: record/stop   Drag: move", .5, .8, 1)
+        GameTooltip:AddLine("Left: window   Right: path on the map   Drag: move", .5, .8, 1)
         GameTooltip:Show()
     end)
 
@@ -5452,24 +4986,16 @@ local function BuildMinimap()
     if SterlingQuestDB.hideMinimap then mm:Hide() end
 end
 
--- Shows the red dot on the minimap button while recording
-function S.UI_MinimapState()
-    if not mm then return end
-    if S.IsRecording() then mm.dot:Show() else mm.dot:Hide() end
-end
-
 -- Key bindings (Bindings.xml)
 BINDING_HEADER_STERLINGQUEST = "Sterling Quest Sync"
-BINDING_NAME_STERLINGQUEST_RECORD = "Record / Stop"
 BINDING_NAME_STERLINGQUEST_DONE = "Mark current step done"
-BINDING_NAME_STERLINGQUEST_MAP = "Toggle map playback"
+BINDING_NAME_STERLINGQUEST_MAP = "Path on the map"
 BINDING_NAME_STERLINGQUEST_WINDOW = "Toggle window"
 
 -- The key bindings
 function SterlingQuest_Bind(what)
-    if what == "record" then if S.IsRecording() then S.RecordStop() else S.RecordStart() end
-    elseif what == "done" then SterlingQuestDB.manual[S.CurrentIndex()] = true; S.Recalc(false)
-    elseif what == "map" then S.MapToggle()
+    if what == "done" then SterlingQuestDB.manual[S.CurrentIndex()] = true; S.Recalc(false)
+    elseif what == "map" then S.UI_PathMap()
     elseif what == "window" then S.UI_Toggle() end
 end
 

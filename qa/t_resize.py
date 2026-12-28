@@ -7,10 +7,9 @@ def check(name, cond, extra=""):
     global ok
     print(("PASS " if cond else "FAIL ") + name + (("  " + str(extra)) if extra and not cond else ""))
     if not cond: ok = False
-ACC = 'SterlingQuestAccountDB = { welcomed = true, tour = true, hints = { catchup = true, path = true, sessions = true, sync = true }, told = { Questie = true, TomTom = true } }'
+ACC = 'SterlingQuestAccountDB = { welcomed = true, tour = true, hints = { catchup = true, path = true, sync = true }, told = { Questie = true, TomTom = true } }'
 def player(skin, saved=""):
-    sessions = ", ".join('{ id = "s%d", name = "Session %d", char = "Kaelith Emberfall", start = %d, stop = %d, events = {}, trail = {}, zones = {} }' % (i, i, 1794600000 + i, 1794600100 + i) for i in range(20))
-    sv = 'SterlingQuestDB = { opts = { skin = "%s" %s }, sessions = { %s } }' % (skin, saved, sessions)
+    sv = 'SterlingQuestDB = { opts = { skin = "%s" %s } }' % (skin, saved)
     return sim.Player("Kaelith Emberfall", [], [6], level=38, sv=sv, account=ACC, questie=True, tomtom=True)
 SETUP = '''
 local Q = QUESTIE_Q
@@ -35,7 +34,7 @@ for skin in ("wow", "navy"):
     def rows(tab, field="rows"):
         do('S.UI_Tab("%s"); S.UI_Update(); S.UI_Update()' % tab)
         return do('local n = 0; for _, r in ipairs(S.UI_Page("%s").%s) do if r:IsShown() then n = n + 1 end end return n' % (tab, field))
-    def counts(): return {"plan": rows("catchup", "planRows"), "zones": rows("catchup", "zoneRows"), "path": rows("path"), "sessions": rows("sessions"), "sync": rows("sync")}
+    def counts(): return {"plan": rows("catchup", "planRows"), "zones": rows("catchup", "zoneRows"), "path": rows("path"), "sync": rows("sync")}
     # Drags the corner to a size, like the game does
     def drag(w, h):
         do('''local m = SterlingQuestFrame; local g = m.grip; g._scripts.OnMouseDown(g, "LeftButton")
@@ -46,7 +45,7 @@ m:SetSize(%d, %d); if m._scripts.OnSizeChanged then m._scripts.OnSizeChanged(m, 
         return mid
     def overflow():
         return do('''local bad = {}
-for tab, list in pairs({ catchup = "planRows", path = "rows", sessions = "rows", sync = "rows" }) do
+for tab, list in pairs({ catchup = "planRows", path = "rows", sync = "rows" }) do
     S.UI_Tab(tab); S.UI_Update(); local page = S.UI_Page(tab)
     for i, r in ipairs(page[list]) do if r:IsShown() and r:GetBottom() < page:GetBottom() + 20 then bad[#bad + 1] = tab .. i end end
 end
@@ -54,7 +53,7 @@ return table.concat(bad, " ")''')
 
     base = counts()
     check(skin + ": standard size at first", size() == (370, 510), size())
-    check(skin + ": the rows it always had", base["zones"] == 5 and base["sessions"] == 7 and base["sync"] == 6, base)
+    check(skin + ": the rows it always had", base["zones"] == 5 and base["sync"] == 6, base)
     check(skin + ": the grip is there", do('return SterlingQuestFrame.grip:IsShown()'))
     do('S.UI_Tab("catchup"); S.UI_Update(); NAMEW = S.UI_Page("catchup").planRows[2].text:GetWidth()')
 
@@ -70,7 +69,6 @@ return table.concat(bad, " ")''')
     check(skin + ": the Sync list stops at the most partners you can have", big["sync"] == 10, big)
     do('S.UI_Tab("catchup"); S.UI_Update()')
     check(skin + ": wider: long quest names show more", do('return S.UI_Page("catchup").planRows[2].text:GetWidth() > NAMEW'))
-    check(skin + ": the sessions list ends at its last row", do('S.UI_Tab("sessions"); local p = S.UI_Page("sessions"); for i = 1, 40 do p.listArea._scripts.OnMouseWheel(p.listArea, -1) end; local last; for _, r in ipairs(p.rows) do if r:IsShown() then last = r end end; return p.offset + p.visible == 20 and last.sess ~= nil'))
 
     # Less and More on Path
     do('S.UI_Tab("path"); S.UI_Update(); local b = S.UI_Page("path").more; b._scripts.OnClick(b, "LeftButton")')

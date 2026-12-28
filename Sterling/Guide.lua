@@ -124,7 +124,7 @@ local STEPS =
         extra = function() if not S.HasAddon("Questie") then return "\n\n|cfff3c56bThis tab needs Questie, which isn't installed.|r" end end },
     { tab = "path", title = "Follow the path",
         target = function(page) return page.card end, pad = 3,
-        body = "The card is your next step. |cffffd100Auto arrow|r points you at it, |cffffd100Done|r skips one Sterling can't see finish, and the list underneath is everything still to come.\n\nYou can also record your own run here and send it to a friend to follow." },
+        body = "The card is your next step. |cffffd100Auto arrow|r points you at it, |cffffd100Done|r skips one Sterling can't see finish, and the list underneath is everything still to come." },
 }
 
 -- Shows the current tour step: switches tab, moves the spotlight, fills in the text
@@ -210,8 +210,7 @@ function S.TourRunning() return tour ~= nil end
 local TIPS =
 {
     catchup = { "Catch-up", "Pick a friend and a zone to see the quests they did there that you haven't. Start path turns the list into steps you can follow. All zones, at the top of the list, makes one path through every zone. Tick more than one friend to catch up to all of them at once." },
-    path = { "Path", "Your next step is on the card, with the rest listed under it. Record your own run here, or follow one a friend sent you. Auto arrow points at each step in turn." },
-    sessions = { "Sessions", "Runs you recorded or were sent. Right-click one to follow it, see it on the map, export it as a string, send it to a partner, rename or delete it.\n\nSessions older than 30 days are packed to save room and open normally." },
+    path = { "Path", "Your next step is on the card, with the rest listed under it. Start one on the Catch-up tab. Auto arrow points at each step in turn." },
     sync = { "Sync", "Your partners. + Add invites a friend; they accept and your quest logs stay in step whenever you're both online. Right-click a partner for Compare, Offline sync and more." },
 }
 
@@ -305,7 +304,7 @@ local function buildWelcome()
     {
         { "Sync quest logs", "Add a friend on the Sync tab. Each of you sees what the other has in their log and has finished, on tooltips and in the quest log." },
         { "Catch up", "Pick a zone to get the quests they did there that you haven't, laid out as a path." },
-        { "Follow a path", "Step by step, with an arrow on the next stop. Record your own run and send it to a friend." },
+        { "Follow the path", "Step by step, with an arrow on the next stop." },
     }
 
     for i, item in ipairs(ITEMS) do
@@ -403,7 +402,7 @@ local HELP =
                 "Catch-up tab: pick that friend and a zone, then Start path.",
                 "Path tab: follow the steps. The arrow moves to each next stop." } },
         { h = "Getting around" },
-        { l = { "The minimap button opens this window. Right-click it for the map, Shift-click to record or stop.",
+        { l = { "The minimap button opens this window. Right-click it for your path on the map.",
                 "Options is in the title bar. Everything is also a slash command: type /st for the list.",
                 "Keybinds: Escape > Key Bindings > Sterling Quest Sync.",
                 "Windows can be dragged anywhere and remember where you left them." } },
@@ -467,7 +466,7 @@ local HELP =
     } },
     { "path", "Path",
     {
-        { p = "A list of steps to follow, from a Catch-up plan or from a recorded session." },
+        { p = "A list of steps to follow. Start path on the Catch-up tab makes it." },
         { h = "The card" },
         { l = { "Shows the current step: what to do, where, and who to talk to.",
                 "Click the /way to put the arrow there.",
@@ -479,21 +478,9 @@ local HELP =
         { h = "The bottom row" },
         { l = { "Auto arrow: the arrow follows each next step by itself.",
                 "Undo: takes back your last Done or jump.",
-                "Clear: stops following. Nothing is deleted.",
+                "Clear: takes the path away. You can start it again on the Catch-up tab.",
                 "Less / More: a small view with only the current step.",
-                "Map: the path on a map, with playback. Import: paste a string a friend sent." } },
-    } },
-    { "record", "Recording and sessions",
-    {
-        { p = "Record a play session and a friend can follow your exact route: where you went, what you picked up and turned in, flights, boats, hearths, dungeons, levels and deaths." },
-        { h = "Recording" },
-        { l = { "Record and Stop are on the Path and Sessions tabs.",
-                "Note adds a line for whoever follows you.",
-                "Options > Recording: record automatically at login, and pick up an unfinished recording after a relog." } },
-        { h = "Sessions" },
-        { p = "Right-click a session to follow it, see it on the map, export it as a string, send it to a partner, rename it, merge it with another, compare two, or delete it. Deleted sessions wait in a trash of the last five; Restore brings one back." },
-        { h = "Packing" },
-        { p = "Sessions older than 30 days are packed: their trail and events are squeezed into one compressed block so your saved data stays small. Nothing is lost and you don't have to do anything. A packed session opens by itself when you use it. You can switch packing off in Options > Recording." },
+                "Map: the path's steps on Sterling's map." } },
     } },
     { "status", "Quest status",
     {
@@ -520,7 +507,7 @@ local HELP =
         { h = "After an update" },
         { p = "If something looks half-updated, quit the game fully and start it again. A /reload doesn't pick up brand new files." },
         { h = "Something looks wrong" },
-        { p = "Options > General > Reset all settings puts every option back. Your partners, quest data and sessions stay. If you're asked for details, Sync state and Sync traffic below print what sync is doing into chat." },
+        { p = "Options > General > Reset all settings puts every option back. Your partners and quest data stay. If you're asked for details, Sync state and Sync traffic below print what sync is doing into chat." },
     } },
     { "credits", "Credits",
     {
@@ -530,7 +517,7 @@ local HELP =
                 "TomTom, by Cladhaire: the waypoint arrow." } },
         { h = "Built with" },
         { l = { "ChatThrottleLib, by Mikk: keeps addon messages inside the game's limits.",
-                "LibDeflate, by Haoqian He: compression for offline sync strings and packed sessions.",
+                "LibDeflate, by Haoqian He: compression for offline sync strings.",
                 "LibStub: the library loader both of those use." } },
         { p = "Thank you to everyone who tested it and sent bug reports." },
     } },

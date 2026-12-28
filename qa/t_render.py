@@ -10,8 +10,6 @@ do('S.UI_Tab("catchup"); S.UI_Update(); S.CatchupStart("Brannoc Ashvale", 500); 
 render.render(L, "SterlingQuestFrame", _os.path.join(QA, "shots/main_catchup.png"))
 do('S.UI_Tab("path"); S.UI_Update()')
 render.render(L, "SterlingQuestFrame", _os.path.join(QA, "shots/main_path.png"))
-do('S.UI_Tab("sessions"); S.UI_Update()')
-render.render(L, "SterlingQuestFrame", _os.path.join(QA, "shots/main_sessions.png"))
 do('S.UI_Offline("Brannoc Ashvale"); for _, f in ipairs(FRAMES) do if f._text == "Make string" then f:Click() end end')
 render.render(L, "SterlingQuestOffline", _os.path.join(QA, "shots/offline.png"))
 do('S.UI_Help("sync")'); render.render(L, "SterlingQuestHelp", _os.path.join(QA, "shots/help.png"))
