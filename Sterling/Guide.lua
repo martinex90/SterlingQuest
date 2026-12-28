@@ -1,6 +1,6 @@
 -- Sterling Quest Sync: first-run welcome, the three-step tour, one-time tab tips and the Help window.
 -- Everything here is optional reading: nothing in the addon depends on it, and every piece can be
--- reopened from Help (the "?" in the title bar) or Options > General.
+-- reopened from Help (the "?" in the title bar).
 local _, S = ...
 local msg = S.msg
 local Window, Button, Box = S.UI_Window, S.UI_Button, S.UI_Box
@@ -339,7 +339,7 @@ local function buildWelcome()
 
     local foot = page:CreateFontString(nil, "OVERLAY", S.FONT_SMALL); foot:SetPoint("TOPLEFT", 4, y - 2); foot:SetWidth(W - 8); foot:SetJustifyH("LEFT"); foot:SetTextColor(.56, .6, .7)
 
-    foot:SetText("Both are optional. The |cffffd100?|r in the title bar opens Help any time.")
+    foot:SetText("All three are optional. The |cffffd100?|r in the title bar opens Help any time.")
 
     y = y - 2 - math.max(12, foot:GetStringHeight() or 12)
 
@@ -357,7 +357,7 @@ local function buildWelcome()
         for i, w in ipairs(S.WORKS_WITH) do
             local has = S.HasAddon(w.key)
 
-            frame.works[i]:SetText(S.Mark(has and "good" or "warn", true) .. S.TEXT_HEX .. w.name .. "|r  " .. (has and "|cff7ee2a2installed|r" or "|cfff3c56bnot installed|r") .. "  |cff8a93a8" .. (w.key == "Questie" and "Catch-up, quest names, status on quest givers" or "the arrow to your next step") .. "|r")
+            frame.works[i]:SetText(S.Mark(has and "good" or "warn", true) .. S.TEXT_HEX .. w.name .. "|r  " .. (has and "|cff7ee2a2installed|r" or "|cfff3c56bnot installed|r") .. "  |cff8a93a8" .. w.adds .. "|r")
         end
     end
 end

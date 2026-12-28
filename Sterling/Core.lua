@@ -4295,14 +4295,11 @@ end
 ---------------------------------------------------------------------------
 S.WORKS_WITH =
 {
-    { key = "Questie", name = "Questie", adds = "Catch-up tab, quest names for finished quests, status on quest givers and map pins, the order quests were done in",
-        without = "Sync, Compare, recording and following a path all still work.",
+    { key = "Questie", name = "Questie", adds = "Catch-up, quest names, status on quest givers",
         chat = "Questie isn't installed. Sterling still syncs and records, but the Catch-up tab and status on quest givers need Questie." },
-    { key = "TomTom", name = "TomTom", adds = "the arrow that points at your next step",
-        without = "Sterling uses the game's own map pin instead (the diamond on the map and minimap).",
+    { key = "TomTom", name = "TomTom", adds = "the arrow to your next step",
         chat = "TomTom isn't installed, so the next step is marked with the game's own map pin instead of an arrow." },
-    { key = "ShortestPathForever", name = "Shortest Path Forever", adds = "the way to the next zone on a Catch-up path, with flights and boats, and travel times to pick that zone",
-        without = "The arrow points straight at the next zone, and Sterling guesses the trip from the distance." },
+    { key = "ShortestPathForever", name = "Shortest Path Forever", adds = "the way to the next zone" },
 }
 
 -- Is another add-on Sterling works with (Questie, TomTom...) installed?
@@ -4325,7 +4322,7 @@ function S.WorksWithNote()
 
     for _, w in ipairs(S.WORKS_WITH) do
         if S.HasAddon(w.key) then told[w.key] = nil
-        elseif w.chat and not told[w.key] then told[w.key] = true; msg(w.chat .. " |cff8a93a8(Options > General > Works with)|r") end
+        elseif w.chat and not told[w.key] then told[w.key] = true; msg(w.chat) end
     end
 end
 
@@ -5082,11 +5079,13 @@ SlashCmdList.STERLINGQUEST = function(input)
     elseif cmd == "offline" then if rest ~= "" and S.FindPartner(rest) then S.UI_Offline(rest) elseif S.UI_Offline then S.UI_Offline(nil) end
     elseif cmd == "testmode" then S.TestModeToggle()
     elseif cmd == "trail" then
-        SterlingQuestDB.hideMinimapTrail = not SterlingQuestDB.hideMinimapTrail; msg("Minimap trail " .. (SterlingQuestDB.hideMinimapTrail and "off" or "on"))
+        SterlingQuestDB.hideMinimapTrail = not SterlingQuestDB.hideMinimapTrail; msg("Minimap trail " .. (SterlingQuestDB.hideMinimapTrail and "off" or "on")); S.UI_Update()
     elseif cmd == "minimap" then
         SterlingQuestDB.hideMinimap = not SterlingQuestDB.hideMinimap
 
         if SterlingQuestMinimapButton then if SterlingQuestDB.hideMinimap then SterlingQuestMinimapButton:Hide() else SterlingQuestMinimapButton:Show() end end
+
+        S.UI_Update()
     else
         msg("Commands: /st | help | tour | rec [name] | stop | sessions | export | import | compare | map | add | partner Name | invite Name | offline Name | sync | path | path clear | done | undo | reset | send [session] | note text | merge A + B | scale | lock | options | trail | minimap")
     end

@@ -684,14 +684,12 @@ local function BuildPath(page)
     page.b1 = card.done   -- Done lives on the card now
 
     -- Auto arrow first, where Done and Undo used to be: the arrow follows each next step by itself
-    -- (same setting as Options > General > Guided arrow)
     page.auto = CreateFrame("CheckButton", nil, page, "UICheckButtonTemplate"); page.auto:SetSize(22, 22); page.auto:SetPoint("BOTTOMLEFT", -2, 0)
     page.auto.text = page.auto:CreateFontString(nil, "OVERLAY", S.FONT_SMALL); page.auto.text:SetPoint("LEFT", page.auto, "RIGHT", 1, 0); page.auto.text:SetText("Auto arrow"); page.auto.text:SetTextColor(.84, .86, .92)
 
     page.auto.text:SetWidth(70); page.auto.text:SetJustifyH("LEFT"); page.auto.text:SetWordWrap(false)
     page.auto:SetScript("OnClick", function(self)
-        SterlingQuestDB.opts.arrowopt = self:GetChecked() and true or false
-        SterlingQuestDB.path = SterlingQuestDB.opts.arrowopt
+        SterlingQuestDB.path = self:GetChecked() and true or false
 
         if SterlingQuestDB.path then local step = S.steps[S.CurrentIndex()]; if step then S.SetWaypoint(step) end else S.ClearWaypoint() end
 
@@ -892,18 +890,24 @@ local function BuildCompare(page)
 end
 
 -- A checkbox tied to an option
-local function Check(parent, label, key, default, y, onchange)
+local function Check(parent, label, key, default, y, onchange, get)
     local checkbox = CreateFrame("CheckButton", nil, parent, "UICheckButtonTemplate")
 
     checkbox:SetPoint("TOPLEFT", 0, y); checkbox:SetSize(24, 24)
 
     checkbox.text = checkbox:CreateFontString(nil, "OVERLAY", S.FONT_SMALL); checkbox.text:SetPoint("LEFT", checkbox, "RIGHT", 2, 0); checkbox.text:SetText(label); checkbox.text:SetTextColor(.84, .86, .92)
 
-    checkbox:SetChecked(S.Opt(key, default))
-    checkbox:SetScript("OnClick", function(self) SterlingQuestDB.opts[key] = self:GetChecked() and true or false; if onchange then onchange() end end)
+    -- Reads the value again: something else (a /st command, the "hide" on Catch-up's Not available heading) may have changed it
+    checkbox.Sync = function()
+        local on = S.Opt(key, default)
 
-    -- read the value again when shown: something else (like the "hide" on Catch-up's Not available heading) may have changed it
-    checkbox:HookScript("OnShow", function(self) self:SetChecked(S.Opt(key, default)) end)
+        if get then on = get() end
+
+        checkbox:SetChecked(on)
+    end
+
+    checkbox.Sync()
+    checkbox:SetScript("OnClick", function(self) SterlingQuestDB.opts[key] = self:GetChecked() and true or false; if onchange then onchange() end end)
 
     return checkbox
 end
@@ -1837,9 +1841,13 @@ local function BuildOptions(outer)
         return n
     end
 
-    -- An option checkbox, with an optional note
-    local function Row(label, key, default, onchange, note)
-        local checkbox = Check(page, label, key, default, y, onchange); y = y - 22
+    ui.checks = {}
+
+    -- An option checkbox, with an optional note. get: how to read an option that's kept somewhere else
+    local function Row(label, key, default, onchange, note, get)
+        local checkbox = Check(page, label, key, default, y, onchange, get); y = y - 22
+
+        ui.checks[#ui.checks + 1] = checkbox
 
         if note then Note(note) end
 
@@ -1870,21 +1878,15 @@ local function BuildOptions(outer)
         return d
     end
 
-    Section("Path and arrow")
-    Row("Guided arrow on the next step", "arrowopt", true, function() SterlingQuestDB.path = S.Opt("arrowopt", true); S.Recalc(false); if not SterlingQuestDB.path then S.ClearWaypoint() end end)
+    Section("Path")
     Row("Sound when the next step changes", "sound", true)
     Row("Chat line when the next step changes", "chat", true)
 
-    y = y - 2
-
-    local r1 = Button(page, "Reset check-offs", 116); r1:SetPoint("TOPLEFT", 4, y); r1:SetScript("OnClick", function() SlashCmdList.STERLINGQUEST("reset") end)
-    local r2 = Button(page, "Stop following", 100); r2:SetPoint("LEFT", r1, "RIGHT", 4, 0); r2:SetScript("OnClick", function() S.StopFollowing(); msg("Not following anything now."); S.UI_Update() end)
-
-    y = y - 28
-
     Section("Map")
-    Row("Trail on the minimap", "trail", true, function() SterlingQuestDB.hideMinimapTrail = not S.Opt("trail", true) end)
-    Row("Show the minimap button", "mmbtn", true, function() SterlingQuestDB.hideMinimap = not S.Opt("mmbtn", true); if SterlingQuestMinimapButton then if SterlingQuestDB.hideMinimap then SterlingQuestMinimapButton:Hide() else SterlingQuestMinimapButton:Show() end end end)
+    Row("Trail on the minimap when you follow a recording", "trail", true, function() SterlingQuestDB.hideMinimapTrail = not S.Opt("trail", true) end, nil,
+        function() return not SterlingQuestDB.hideMinimapTrail end)
+    Row("Show the minimap button", "mmbtn", true, function() SterlingQuestDB.hideMinimap = not S.Opt("mmbtn", true); if SterlingQuestMinimapButton then if SterlingQuestDB.hideMinimap then SterlingQuestMinimapButton:Hide() else SterlingQuestMinimapButton:Show() end end end, nil,
+        function() return not SterlingQuestDB.hideMinimap end)
 
     Section("Window")
     Row("Lock the window in place", "lock", false, function() S.UI_Update() end)
@@ -1961,48 +1963,12 @@ local function BuildOptions(outer)
 
     y = y - 50
 
-    local p = page:CreateFontString(nil, "OVERLAY", S.FONT_SMALL); p:SetPoint("TOPLEFT", 4, y); p:SetWidth(OPT_W - 16); p:SetJustifyH("LEFT"); p:SetTextColor(.6, .64, .74)
-
-    p:SetText("Keybinds: Escape > Key Bindings > Sterling Quest Sync (record/stop, mark done, map, window).\nEverything here also works as /st commands: /st for the list.")
-
-    y = y - 40
-    ui.partnerText = p
-
     Section("Accessibility")
     Row("Colour-blind mode", "cb", false, function()
         if S.UpdateQuestLogStatus then pcall(S.UpdateQuestLogStatus) end
-        if ui.worksWith then ui.worksWith() end
 
         S.UI_Update()
     end, "Adds a symbol or a word wherever red and green carry meaning: who's online, version notices, stale syncs, finished steps and quest status lines (which always keep their labels).")
-
-    Section("Works with")
-
-    do
-        local wl = {}
-
-        for i, w in ipairs(S.WORKS_WITH) do
-            local has = S.HasAddon(w.key)
-            local label = page:CreateFontString(nil, "OVERLAY", S.FONT_SMALL); label:SetPoint("TOPLEFT", 4, y); label:SetWidth(OPT_W - 14); label:SetJustifyH("LEFT")
-
-            wl[i] = label
-            y = y - 16
-
-            Note(has and ("Adds: " .. w.adds .. ".") or w.without)
-        end
-
-        -- Ticks or crosses for the add-ons Sterling works with
-        ui.worksWith = function()
-            for i, w in ipairs(S.WORKS_WITH) do
-                local has = S.HasAddon(w.key)
-
-                wl[i]:SetText(S.Mark(has and "good" or "warn", true) .. S.TEXT_HEX .. w.name .. "|r   " .. (has and "|cff7ee2a2installed|r" or "|cfff3c56bnot installed|r"))
-            end
-        end
-
-        ui.worksWith()
-        Note("Sterling runs without them. Each one adds the things listed.")
-    end
 
     Section("Reset")
 
@@ -2011,10 +1977,6 @@ local function BuildOptions(outer)
     resetAll:SetScript("OnClick", function()
         S.UI_Confirm("Reset all settings?", "Every option goes back to its default and the windows return to where they started. Your partners, quest data and sessions are not touched.", "Reset", function() S.ResetSettings() end)
     end)
-
-    local rtour = Button(page, "Help and tour", 110); rtour:SetPoint("LEFT", resetAll, "RIGHT", 4, 0)
-
-    rtour:SetScript("OnClick", function() if S.UI_Help then S.UI_Help() end end)
 
     y = y - 28
 
@@ -4151,7 +4113,7 @@ local function UpdatePath(page)
         end
 
         if card and card.done then card.done:SetEnabled(S.steps[S.CurrentIndex()] ~= nil) end
-        if page.auto then page.auto:SetChecked(S.Opt("arrowopt", true)) end
+        if page.auto then page.auto:SetChecked(SterlingQuestDB.path) end
     end
 
     local rb = page.rec
@@ -4547,6 +4509,8 @@ function S.UI_Update()
     if addWin and addWin:IsShown() and addWin.refresh then S.Safe("the Add window", addWin.refresh) end
     if pages.options and pages.options:IsShown() then
         local page = pages.options.inner
+
+        for _, checkbox in ipairs(page.checks) do checkbox.Sync() end
 
         if page.trashCount then page.trashCount() end
         if page.packText then page.packText() end
