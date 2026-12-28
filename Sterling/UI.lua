@@ -2606,6 +2606,19 @@ function S.UI_SetScale(v)
     end
 end
 
+-- A zone's name with the levels of its quests behind it, "Westfall (10-18)", in the difficulty colour of the one nearest your level
+local function zoneLabel(zone)
+    local levels = zone.levels
+    local color = levels and S.QuestLevelColor(levels.near)
+
+    if not color then return zone.name end
+
+    local span = color .. (levels.low == levels.high and levels.low or levels.low .. "-" .. levels.high) .. "|r"
+    local dungeon = zone.name:match("^(.-) %(dungeon%)$")
+
+    return dungeon and (dungeon .. " (dungeon, " .. span .. ")") or (zone.name .. " (" .. span .. ")")
+end
+
 ---------------------------------------------------------------------------
 -- Catch-up tab: a partner, a zone, and the quests they did there that you haven't
 ---------------------------------------------------------------------------
@@ -3034,7 +3047,10 @@ local function UpdateCatchup(page)
         if i == 1 and everywhere then zone = everywhere end
 
         if zone then
-            r.key = zone.key; r.text:SetText(zone.name); r.n:SetText(zone.count .. " to catch up")
+            r.key = zone.key; r.text:SetText(zoneLabel(zone)); r.n:SetText(zone.count .. " to catch up")
+
+            -- a long name at a big font: only the number
+            if r:GetWidth() > 0 and r.text:GetStringWidth() + r.n:GetStringWidth() + 20 > r:GetWidth() then r.n:SetText(zone.count) end
 
             r.sel:SetShown(page.zone == zone.key)
 

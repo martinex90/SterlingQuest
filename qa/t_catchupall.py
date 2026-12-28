@@ -291,7 +291,7 @@ check("an error in it doesn't stop ours", len(g.legs()) == 3 and g.now() is not 
 
 # ---- the Catch-up tab
 g = Game(Q, bran); g.do('S.UI_Toggle(true); S.UI_Tab("catchup"); S.UI_Update()'); g.wait()
-rows = lambda: [str(r.text.GetText(r.text)) for r in g.do('return S.UI_Page("catchup").zoneRows').values() if r.IsShown(r)]
+rows = lambda: [str(r.text.GetText(r.text)).split(" (|c")[0] for r in g.do('return S.UI_Page("catchup").zoneRows').values() if r.IsShown(r)]
 check("All zones is the first row, then the zones", rows()[0] == "All zones" and "Riverglades" in rows(), rows())
 check("it opens on the zone you're in", g.do('return S.UI_Page("catchup").zone') == HERE)
 g.do('local page = S.UI_Page("catchup"); page.zoneOffset = 50; S.UI_Update()'); check("it stays on top when the list scrolls", rows()[0] == "All zones" and len(rows()) == 4, rows())

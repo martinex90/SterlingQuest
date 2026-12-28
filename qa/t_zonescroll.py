@@ -25,7 +25,7 @@ S.UI_Toggle(true); S.UI_Tab("catchup"); S.UI_Update()
 
 # The zone names on screen, and whether the bar is up
 def view():
-    names = [str(v) for v in do('local out = {}; for _, r in ipairs(S.UI_Page("catchup").zoneRows) do if r:IsShown() then out[#out + 1] = r.text:GetText() end end return out').values()]
+    names = [str(v).split(" (|c")[0] for v in do('local out = {}; for _, r in ipairs(S.UI_Page("catchup").zoneRows) do if r:IsShown() then out[#out + 1] = r.text:GetText() end end return out').values()]
     return names, bool(do('return S.UI_Page("catchup").zsb:IsShown()'))
 
 names, bar = view()

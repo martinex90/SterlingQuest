@@ -516,6 +516,25 @@ local function isGrey(qid, myLevel, range)
     return type(level) == "number" and level > 0 and myLevel - level > range
 end
 
+-- The levels of these quests: the lowest, the highest and the one nearest yours. nil when Questie knows none (or they all scale).
+local function levelSpan(quests, myLevel)
+    local low, high, near
+
+    for _, qid in ipairs(quests) do
+        local level = Q(qid, "questLevel")
+
+        if type(level) == "number" and level > 0 then
+            low, high = math.min(low or level, level), math.max(high or level, level)
+
+            local off, best = math.abs(level - myLevel), near and math.abs(near - myLevel)
+
+            if not best or off < best or (off == best and level < near) then near = level end
+        end
+    end
+
+    return low and { low = low, high = high, near = near } or nil
+end
+
 -- A quest level in the game's difficulty colour, as "|cffrrggbb": red, orange, yellow, green or grey, like the quest log.
 -- The game's GetQuestDifficultyColor when it has one, else the same steps with its grey range. nil for no level (scales).
 function S.QuestLevelColor(level)
@@ -626,7 +645,7 @@ function S.CatchupZones(partner)
 
         table.sort(list)
 
-        zones[#zones + 1] = { key = area, map = map, name = S.CatchupZoneName(area), quests = list, count = #list }
+        zones[#zones + 1] = { key = area, map = map, name = S.CatchupZoneName(area), quests = list, count = #list, levels = levelSpan(list, myLevel) }
     end
 
     table.sort(zones, function(a, b) return a.name < b.name end)
