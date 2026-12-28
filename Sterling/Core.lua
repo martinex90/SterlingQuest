@@ -973,11 +973,6 @@ local function partnersInGroup()
     return here
 end
 
--- Group sync (Options > Sync, off by default): talk to the whole party or raid at once and accept
--- anyone there who runs Sterling. Off: only your Sync list, each one whispered, group or not.
-local function groupSync() return S.Opt("groupSync", false) end   -- off by default: partners are added by hand
-local function useGroup(name) return groupSync() and inGroup(name) end
-
 -- Returns online(bool), how("addon"/"group"/"friend"/"guild"/nil) for one partner name.
 function S.PartnerStatus(name)
     name = name or (S.Partners()[1] and S.Partners()[1].name)
@@ -1152,21 +1147,15 @@ function S.LastHeard(name)
     return best and (GetTime() - best) or nil
 end
 
--- Everyone a message should go to right now: the group as one target, plus each enabled partner
--- who is online but not in the group (whispered). Each target has a key for delta bookkeeping.
+-- Everyone a message should go to right now: each enabled partner who is online, whispered. Each target has a key for delta bookkeeping.
 function S.Targets()
     local list = {}
-
-    if groupSync() then
-        if IsInRaid() then list[#list + 1] = { chan = "RAID", key = "GROUP" }
-        elseif IsInGroup() then list[#list + 1] = { chan = "PARTY", key = "GROUP" } end
-    end
 
     for _, partner in ipairs(S.Partners()) do
         local theirProto = S.sync and S.sync.vers and S.sync.vers[partner.name]
         local okVer = (theirProto == nil) or (theirProto == S.VERSION)
 
-        if partner.on and okVer and not useGroup(partner.name) and S.PartnerOnline(partner.name) then list[#list + 1] = { chan = "WHISPER", target = partner.name, key = "W:" .. partner.name } end
+        if partner.on and okVer and S.PartnerOnline(partner.name) then list[#list + 1] = { chan = "WHISPER", target = partner.name, key = "W:" .. partner.name } end
     end
 
     return list
@@ -1557,10 +1546,8 @@ function S.SyncHeard(name, what, detail)
     end
 end
 
--- Where to send something for one person: the group channel when grouped, else a whisper
+-- Where to send something for one person: always a whisper
 local function direct(name)
-    if useGroup(name) then return { chan = IsInRaid() and "RAID" or "PARTY", key = "GROUP" } end
-
     return { chan = "WHISPER", target = name, key = "W:" .. name }
 end
 
@@ -1579,9 +1566,7 @@ local function askForMissing()
                 if #miss > 0 then
                     box.asks = box.asks + 1; box.last = now
 
-                    local tgt = useGroup(box.from) and { chan = IsInRaid() and "RAID" or "PARTY", key = "GROUP" } or { chan = "WHISPER", target = box.from, key = "W:" .. box.from }
-
-                    send("NEED\t" .. box.kind .. "\t" .. box.id .. "\t" .. table.concat(miss, ","), tgt)
+                    send("NEED\t" .. box.kind .. "\t" .. box.id .. "\t" .. table.concat(miss, ","), direct(box.from))
                     dbg("sync", "|cfff3c56bmissing parts|r of " .. box.kind .. " #" .. box.id .. " from " .. box.from .. ": have " .. box.got .. "/" .. box.n .. ", asking for " .. #miss .. " (try " .. box.asks .. " of 5)")
                 end
             end
@@ -1602,7 +1587,7 @@ function S.RefreshPartners()
     local n = 0
 
     for _, partner in ipairs(S.Partners()) do
-        if partner.on then send("PING", useGroup(partner.name) and { chan = IsInRaid() and "RAID" or "PARTY", key = "GROUP" } or { chan = "WHISPER", target = partner.name, key = "W:" .. partner.name }); n = n + 1 end
+        if partner.on then send("PING", direct(partner.name)); n = n + 1 end
     end
 
     dbg("sync", "refresh: pinged " .. n .. " partner" .. (n == 1 and "" or "s"))
@@ -1772,10 +1757,10 @@ S.offSince = {}       -- name -> GetTime() when they first looked offline (clear
 
 local autoDone = {}   -- name -> GetTime() of the last auto sync, so one trigger doesn't fire twice
 
--- Starts a quiet sync with a partner when the Auto sync option allows it
+-- Starts a quiet sync with a partner, unless /sterling sync paused it
 function S.AutoSync(name, why)
     if S.testMode then return end   -- screenshot mode: no syncs start, so nothing shows "Syncing..."
-    if not S.Opt("autoSync", true) or not SterlingQuestDB.sync then return end
+    if not SterlingQuestDB.sync then return end
 
     local partner = S.FindPartner(name)
 
@@ -1797,7 +1782,7 @@ end
 -- The periodic check: ask each online partner for anything after the copy we hold, and send ours.
 local function autoCheck()
     if S.testMode then return end   -- screenshot mode: no syncs start, so nothing shows "Syncing..."
-    if not S.Opt("autoSync", true) or not SterlingQuestDB.sync then return end
+    if not SterlingQuestDB.sync then return end
 
     local n = 0
 
@@ -2404,7 +2389,6 @@ end
 -- quietly does nothing. A missing or broken inbox is treated as empty, and nothing here may error.
 ---------------------------------------------------------------------------
 S.app = S.app or { got = {}, problems = {} }
-S.APP_LINK = "https://github.com/SterlingAddons/SterlingQuestSync-App"
 S.APP_MAX = 65536
 
 -- Is the Companion app installed (its add-on loaded, or its data there)?
@@ -3249,7 +3233,7 @@ function S.DiscoverNow(quiet)
 
     if not S.Opt("discoverable", true) then if not quiet then msg("Finding others needs \"Let others see I have Sterling\" on (Options > Sync).") end return end
     if IsInGroup and IsInGroup() then S.Hello(IsInRaid() and "RAID" or "PARTY") end
-    if IsInGuild and IsInGuild() and S.Opt("findGuild", true) then S.Hello("GUILD") end
+    if IsInGuild and IsInGuild() then S.Hello("GUILD") end
     if type(C_FriendList) == "table" and C_FriendList.GetNumFriends then
         local n = 0
 
@@ -3263,7 +3247,7 @@ end
 
 -- The "X is online" chat line for partners, at most once per 10 minutes each
 function S.PartnerLoginNote(name)
-    if not S.Opt("loginNote", true) or loginAt == 0 or GetTime() - loginAt < 30 then return end
+    if loginAt == 0 or GetTime() - loginAt < 30 then return end
     if S.ChatLevel("sync") < 1 then return end   -- Quiet chat detail: failures only
     if loginNoted[name] and GetTime() - loginNoted[name] < 600 then return end
 
@@ -3480,7 +3464,7 @@ function S.LoginHello()
     -- partners already online when we log in aren't "logging in": don't announce them
     C_Timer.After(28, function() for _, partner in ipairs(S.Partners()) do if S.PartnerOnline(partner.name) then loginNoted[partner.name] = GetTime() end end end)
 
-    if C_Timer.NewTicker then C_Timer.NewTicker(900, function() if IsInGuild and IsInGuild() and S.Opt("findGuild", true) then S.Hello("GUILD") end end) end
+    if C_Timer.NewTicker then C_Timer.NewTicker(900, function() if IsInGuild and IsInGuild() then S.Hello("GUILD") end end) end
 end
 
 -- A partner's character id (GID message) is only stored once the game itself says that id belongs to
@@ -3560,7 +3544,7 @@ local function onAddonMessage(prefix, text, chan, sender)
     -- blocked people are never heard
     if S.IsBlocked(short) then return end
 
-    local listed = S.FindPartner(short) or (groupSync() and inGroup(short))
+    local listed = S.FindPartner(short)
     local kind0 = text:match("^(%u+)")
     local discovery = kind0 == "HELLO" or kind0 == "HI" or kind0 == "INV" or kind0 == "INVOK" or kind0 == "INVNO"
 
@@ -3586,8 +3570,7 @@ local function onAddonMessage(prefix, text, chan, sender)
     -- want this. Their answer to the invite may never come (one lost message used to leave it open for a day).
     if not listed and asks and chan == "WHISPER" and S.FindInvite(short) then listed = link(short, short .. " already has you on their Sync list. Syncing now.") end
 
-    -- Only people on your Sync list, plus (with group sync on) people in your group right now.
-    -- A whisper from anyone else is never taken, whatever the setting.
+    -- Only people on your Sync list.
     if not listed then
         -- not on your Sync list: nothing is taken from them, but say once that they're trying,
         -- and tell their copy (at most once a minute) so it stops sending and explains
@@ -3607,7 +3590,7 @@ local function onAddonMessage(prefix, text, chan, sender)
             send("NOTP", { chan = "WHISPER", target = short })
         end
 
-        dbg("sync", "ignored " .. describe(text) .. " from " .. short .. ": not on your Sync list (group sync is off)")
+        dbg("sync", "ignored " .. describe(text) .. " from " .. short .. ": not on your Sync list")
 
         return
     end
@@ -3631,12 +3614,8 @@ local function onAddonMessage(prefix, text, chan, sender)
 
     S.sync.vers = S.sync.vers or {}
 
-    -- Where to answer the sender: the group when grouped, else a whisper
-    local function tgtFor()
-        local inG = useGroup(short)
-
-        return inG and { chan = IsInRaid() and "RAID" or "PARTY", key = "GROUP" } or { chan = "WHISPER", target = short, key = "W:" .. short }
-    end
+    -- Where to answer the sender
+    local function tgtFor() return direct(short) end
 
     do
         local pc, psig = text:match("^PCODE\t(%S+)\t(%x+)$")
@@ -3800,7 +3779,7 @@ local function onAddonMessage(prefix, text, chan, sender)
 
         dbg("sync", short .. " confirmed our #" .. ackSeq)
 
-        local key = useGroup(short) and "GROUP" or ("W:" .. short)
+        local key = "W:" .. short
 
         do local stA = syncState()[key]; if stA and stA.seq == ackSeq then stA.acked = true end end
 
@@ -3808,7 +3787,8 @@ local function onAddonMessage(prefix, text, chan, sender)
             if e.seq == ackSeq then
                 e.acked = true; e.ackAt = time(); e.by = short
 
-                if key ~= "GROUP" then S.NoteConfirmed(short, ackSeq) end
+                S.NoteConfirmed(short, ackSeq)
+
                 if S.SyncHeard then S.SyncHeard(short, "confirmed") end
             end
         end
@@ -3834,9 +3814,7 @@ local function onAddonMessage(prefix, text, chan, sender)
 
             -- tell them ours so their side can show the same warning, then stop
             if text:sub(1, 3) == "REQ" or sinceVer then
-                local inG = useGroup(short)
-
-                send("VER\t" .. S.VERSION, inG and { chan = IsInRaid() and "RAID" or "PARTY", key = "GROUP" } or { chan = "WHISPER", target = short, key = "W:" .. short })
+                send("VER\t" .. S.VERSION, direct(short))
             end
 
             S.UI_Update()
@@ -5034,10 +5012,10 @@ SlashCmdList.STERLINGQUEST = function(input)
 
         msg("Known versions: " .. (#vs > 0 and table.concat(vs, ", ") or "none") .. "  (mine " .. S.VERSION .. ")")
     elseif cmd == "journal" then
-        local key = rest ~= "" and ("W:" .. rest) or "GROUP"
-        local j = S.Journal(key)
+        local who = rest ~= "" and rest or (S.Partners()[1] or {}).name or "nobody"
+        local j = S.Journal("W:" .. who)
 
-        msg("Sync journal for " .. (rest ~= "" and rest or "group") .. ": " .. #j .. " entries")
+        msg("Sync journal for " .. who .. ": " .. #j .. " entries")
 
         for i = math.max(1, #j - 9), #j do local e = j[i]; msg(string.format("  %s  %s  %s%s", e.label or ("#" .. e.seq), e.kind, e.acked and "confirmed" or "unconfirmed", e.by and (" by " .. e.by) or "")) end
     elseif cmd == "sync" then SterlingQuestDB.sync = not SterlingQuestDB.sync; msg("Live sync " .. (SterlingQuestDB.sync and "on" or "off")); if SterlingQuestDB.sync then S.Broadcast(true) end

@@ -41,6 +41,44 @@ click("Colour-blind mode"); check("colour-blind mode still switches", do('return
 do('SterlingQuestDB.hideMinimapTrail = true; S.UI_Options(); S.ResetSettings()'); do('S.UI_Options()')
 check("Reset all settings: the boxes are ticked again", box(TRAIL) is True and box(MM) is True, (box(TRAIL), box(MM)))
 
+# ---------- Options > Sync
+labels = lambda: [str(t) for t in do('local out = {}; for _, f in ipairs(FRAMES) do if f._kind == "CheckButton" and f.text then out[#out + 1] = f.text:GetText() or "" end end return out').values()]
+check("the switches that went are gone", not [t for t in labels() if t in ("Auto sync", "Sync with anyone in my group who has Sterling", "Look for Sterling users in my guild", "Chat line when a partner logs in", "Catch-up tab")], labels())
+check("the Catch-up settings are still there", all(t in labels() for t in ("Include quests they only picked up", "Hide low-level (grey) quests", "Hide unavailable quests")), labels())
+check("the Shortest Path Forever one only with that add-on", "Shortest Path Forever leads to the next zone" not in labels())
+
+ACC = 'SterlingQuestAccountDB = { welcomed = true, tour = true, hints = { catchup = true, path = true, sessions = true, sync = true }, told = { Questie = true, TomTom = true } }'
+GROUPED = '''IsInGroup = function() return true end; IsInRaid = function() return false end; GetNumGroupMembers = function() return 2 end; UnitIsConnected = function() return true end
+local un = UnitName; UnitName = function(u) if u == "party1" then return "%s" elseif u == "party2" then return nil end return un(u) end'''
+OLD = "autoSync = false, groupSync = true, findGuild = false, loginNote = false, catchupTab = false, chat_tooltip = 3"
+def pair(partners, pre=""):
+    # two players whose saved options come from a version that still had these switches
+    sim.reset(); out = []
+    for me, other in (("Anna Oakes", "Bea Stone"), ("Bea Stone", "Anna Oakes")):
+        sv = 'SterlingQuestDB = { opts = { %s }, partners = { %s } }' % (OLD, '{ name = "%s", on = true }' % other if partners else "")
+        out.append(sim.Player(me, [(188, "a")], [185], account=ACC, sv=sv, pre=(pre % other if pre else "") + ' IsInGuild = function() return true end'))
+    return out
+heard = lambda p, who, q: p.L.eval('function(S, w, q) return S.snaps[w] ~= nil and S.snaps[w].completed[q] == true end')(p.S, who, q)
+listed = lambda p, who: p.L.eval('function(S, w) return S.FindPartner(w) ~= nil end')(p.S, who)
+a, b = pair(True, GROUPED); sim.pump(60)
+check("auto sync was off: it's on now", heard(a, "Bea Stone", 185) and heard(b, "Anna Oakes", 185))
+real = b.fire; b.fire = lambda e, *r: None if e == "CHAT_MSG_ADDON" else real(e, *r)
+a.lua('QDONE[188] = true'); a.fire("QUEST_TURNED_IN", 188); sim.pump(20); b.fire = real; sim.pump(400)
+check("a change that got lost arrives by itself", heard(b, "Anna Oakes", 188))
+a.lua('CHAT = {}'); a.L.eval('function(S) S.UI_Toggle(true); S.UI_Tab("catchup"); S.UI_Update() end')(a.S)
+check("the Catch-up tab was hidden: it's back", a.L.eval('function(S) return S.UI_CurrentTab() == "catchup" and S.UI_Page("catchup"):IsVisible() end')(a.S))
+c, d = pair(False, GROUPED)
+for p in (c, d): p.fire("GROUP_ROSTER_UPDATE")
+sim.pump(120)
+check("group sync was on for both: nobody is added without an invite", not listed(c, "Bea Stone") and not listed(d, "Anna Oakes"))
+check("...and no quest data goes to the party", not heard(c, "Bea Stone", 185) and not heard(d, "Anna Oakes", 185))
+c.S.Invite("Bea Stone"); sim.pump(5); d.lua("SterlingQuestInvite.yes:Click()"); sim.pump(60)
+check("an invite still does it", listed(c, "Bea Stone") and listed(d, "Anna Oakes") and heard(c, "Bea Stone", 185) and heard(d, "Anna Oakes", 185))
+check("no Lua errors (sync options)", a.errors() + b.errors() + c.errors() + d.errors() == 0, (a.errors(), b.errors(), c.errors(), d.errors()))
+spf = sim.Player("Cara Moss", [], [], account=ACC, questie=True, tomtom=True, pre="ShortestPathForever = {}; C_AddOns = C_AddOns or {}; C_AddOns.IsAddOnLoaded = function(n) return n == 'ShortestPathForever' end")
+print("  Shortest Path Forever found:", spf.S.HasAddon("ShortestPathForever")); spf.L.eval("function(S) S.UI_Options() end")(spf.S)
+check("with Shortest Path Forever its setting shows", not spf.S.HasAddon("ShortestPathForever") or spf.ev('(function() for _, f in ipairs(FRAMES) do if f._kind == "CheckButton" and f.text and f.text:GetText() == "Shortest Path Forever leads to the next zone" then return true end end return false end)()'))
+
 # the welcome window says what each add-on is for
 do('S.UI_Welcome()')
 works = [str(t) for t in do('local out = {}; for _, l in ipairs(SterlingQuestWelcome.works) do out[#out + 1] = l:GetText() end return out').values()]

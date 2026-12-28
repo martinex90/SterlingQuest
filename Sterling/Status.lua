@@ -285,7 +285,6 @@ end
 -- Tooltips
 ---------------------------------------------------------------------------
 local busy = false
-local lastDump = ""
 
 -- What is this tooltip about?  npc (friendly unit: quest givers and turn-ins), mob (attackable unit),
 -- player, map (a pin on the world map or minimap), other (objects, items, anything else).
@@ -384,8 +383,6 @@ local function decorate(tt)
     busy = true
 
     local changed = false
-    local dbgOn = S.ChatLevel and S.ChatLevel("tooltip") >= 3 and S.Debug
-    local report = dbgOn and {} or nil
     local kind, unit = tooltipKind(tt)
     local compact = S.Opt("tipStyle", "labels") == "compact"
 
@@ -397,7 +394,6 @@ local function decorate(tt)
         for _, qid in ipairs(qs) do
             local ls = lines(S.QuestPartnerStatus(qid), { compact = compact })
 
-            if report then report[#report + 1] = "npc quest " .. qid .. " (" .. S.QuestName(qid) .. "): " .. #ls .. " line(s)" end
             if #ls > 0 then
                 if first then tt:AddLine(" "); first = false end
 
@@ -430,7 +426,6 @@ local function decorate(tt)
                     j = k
                 end
 
-                if report then report[#report + 1] = "line " .. i .. ": quest " .. qid .. " (" .. norm(text) .. "), progress to line " .. j .. ": " .. (#ls > 0 and ("added " .. #ls) or "nothing to add") end
                 if #ls > 0 then
                     -- line up with the title: reuse its leading spaces and spacer textures
                     local lead = text:match("^([%s]*)") or ""
@@ -463,27 +458,8 @@ local function decorate(tt)
 
                 i = j + 1
             else
-                if report and text and (text:find("%[%d") or text:find("|T")) then report[#report + 1] = "line " .. i .. ": no quest matches \"" .. norm(text) .. "\"" end
-
                 i = i + 1
             end
-        end
-    elseif report then
-        report[#report + 1] = "skipped: " .. kind .. " tooltip (status shows on quest givers and map pins" .. (kind == "mob" and "; Options > Quest status turns it on for mobs" or "") .. ")"
-    end
-
-    if report then
-        local first = _G[name .. "TextLeft1"]
-        local okT, title = pcall(function() return first and first:GetText() end)
-        local head = (okT and type(title) == "string" and not (issecretvalue and issecretvalue(title))) and title or "?"
-        local dump = head .. "|" .. kind .. "|" .. table.concat(report, "|")
-
-        if dump ~= lastDump then
-            lastDump = dump
-
-            S.Debug("tooltip", name .. " (" .. kind .. ") \"" .. head .. "\": " .. (#report > 0 and "" or "no quest lines found"))
-
-            for _, line in ipairs(report) do S.Debug("tooltip", "   " .. line) end
         end
     end
 
@@ -503,7 +479,7 @@ decorate = function(tt)
 
     local ok, err = pcall(decorateRaw, tt)
 
-    if not ok then busy = false; if S.Debug then S.Debug("tooltip", "skipped a tooltip: " .. tostring(err)) end end
+    if not ok then busy = false; if S.Debug then S.Debug("sync", "skipped a tooltip: " .. tostring(err)) end end
 end
 
 S.DecorateTooltip = decorate
@@ -515,12 +491,11 @@ local function hookTooltips()
     -- Hook Show on every game-style tooltip (mob tooltips, Questie's world map and minimap pins, items).
     local mt = getmetatable(GameTooltip)
     local proto = mt and type(mt.__index) == "table" and mt.__index
-    local how
 
-    if proto and type(proto.Show) == "function" then hooksecurefunc(proto, "Show", decorate); how = "all tooltips (shared Show)"
-    else hooksecurefunc(GameTooltip, "Show", decorate); how = "GameTooltip only" end
+    if proto and type(proto.Show) == "function" then hooksecurefunc(proto, "Show", decorate)
+    else hooksecurefunc(GameTooltip, "Show", decorate) end
     -- some clients give GameTooltip its own Show; hook that too so it can't slip past
-    if rawget(GameTooltip, "Show") and proto and rawget(GameTooltip, "Show") ~= proto.Show then hooksecurefunc(GameTooltip, "Show", decorate); how = how .. " + GameTooltip's own Show" end
+    if rawget(GameTooltip, "Show") and proto and rawget(GameTooltip, "Show") ~= proto.Show then hooksecurefunc(GameTooltip, "Show", decorate) end
     if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum and Enum.TooltipDataType then
         for _, kind in ipairs({ "Unit", "Object", "Item" }) do
             local t = Enum.TooltipDataType[kind]
@@ -534,11 +509,7 @@ local function hookTooltips()
                 end)
             end
         end
-
-        how = how .. ", plus post-calls for units, objects and items"
     end
-
-    if S.Debug then S.Debug("tooltip", "hooked: " .. how) end
 end
 
 ---------------------------------------------------------------------------

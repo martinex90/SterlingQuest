@@ -58,7 +58,7 @@ check("...or that there's nothing", any("can share with you" in r and "(nothing)
 do('S.snaps["Brannoc Ashvale"].log = { [40] = {}, [41] = {} }; S.UI_ShareWindow("Brannoc Ashvale")'); before = shown()
 do('''S.UI_Options()
 for _, f in ipairs(FRAMES) do
-  if f._kind == "CheckButton" and f.text and f.text:GetText() == "Catch-up: hide low-level (grey) quests" then f:SetChecked(not f:GetChecked()); f._scripts.OnClick(f, "LeftButton") end
+  if f._kind == "CheckButton" and f.text and f.text:GetText() == "Hide low-level (grey) quests" then f:SetChecked(not f:GetChecked()); f._scripts.OnClick(f, "LeftButton") end
 end''')
 after = shown()
 check("switched off while it's open: the low-level quest shows up", not any("Theirs Grey" in r for r in before) and any("Theirs Grey" in r for r in after), (before, after))

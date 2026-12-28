@@ -112,5 +112,5 @@ check("the Sync tab says how to turn it on", seen(O, "Live sync is off. /sterlin
 O.L.eval('function(S) SlashCmdList.STERLINGQUEST("sync"); S.UI_Update() end')(O.S)
 check("and that does it", O.ev('SterlingQuestDB.sync == true') and not seen(O, "Live sync is off"))
 src = open(os.path.join(sim.SRC, "UI.lua"), encoding="utf-8").read()
-check("no live sync row in Options, Auto sync still there", '"syncopt"' not in src and 'Row("Auto sync", "autoSync"' in src)
+check("no live sync row in Options", '"syncopt"' not in src)
 print("ALL OK" if ok else "SOME FAILED")

@@ -136,13 +136,13 @@ check("hidden: the tab shows no Not available to you heading, so no 'hide'", not
 check("Options shows the option on (read again when shown)", do('''
 S.UI_Options(); S.UI_Page("options").ShowTab("sync")
 for _, f in ipairs(FRAMES) do
-  if f._kind == "CheckButton" and f.text and f.text:GetText() == "Catch-up: hide unavailable quests" then return f:GetChecked() and true or false end
+  if f._kind == "CheckButton" and f.text and f.text:GetText() == "Hide unavailable quests" then return f:GetChecked() and true or false end
 end
 return false'''))
-check("unticking it in Options brings them back", click("Catch-up: hide unavailable quests") and 10 in plan()[0] and 800 in zones() and do('return S.Opt("catchupHideUnavailable", false) == false'))
+check("unticking it in Options brings them back", click("Hide unavailable quests") and 10 in plan()[0] and 800 in zones() and do('return S.Opt("catchupHideUnavailable", false) == false'))
 
 # --- hide grey quests
-check("Options has 'Catch-up: hide low-level (grey) quests'", click("Catch-up: hide low-level (grey) quests"))
+check("Options has 'Hide low-level (grey) quests'", click("Hide low-level (grey) quests"))
 items, total = plan()
 zs = zones()
 check("grey hidden: a quest 13 levels under you is left out", 20 not in items, items.get(20))
@@ -169,13 +169,13 @@ do('GetQuestGreenRange = nil; C_QuestLog = C_QuestLog or {}; C_QuestLog.GetTrivi
 check("WoW Forever: C_QuestLog.GetTrivialRange gives the range", 20 not in plan()[0] and 25 in plan()[0], sorted(plan()[0]))
 do('C_QuestLog.GetTrivialRange = nil')
 do('GetQuestGreenRange = nil; UnitQuestTrivialLevelRange = function() return 8 end; S.snaps["Brannoc Ashvale"].seq = 6')
-click("Catch-up: hide low-level (grey) quests")
+click("Hide low-level (grey) quests")
 check("clicked off again: grey quests are back", 20 in plan()[0] and 700 in zones())
 
 # --- the Catch-up tab: a zone that disappears while it's open
 do('S.UI_Toggle(true); S.UI_Tab("catchup"); local p = S.UI_Page("catchup"); p.zone = 700; S.UI_Update()')
-click("Catch-up: hide low-level (grey) quests")
+click("Hide low-level (grey) quests")
 do('S.UI_Tab("catchup"); S.UI_Update()')
-click("Catch-up: hide low-level (grey) quests")
+click("Hide low-level (grey) quests")
 check("no errors", P.errors() == 0, P.errors())
 print("ALL OK" if ok else "SOME FAILED")

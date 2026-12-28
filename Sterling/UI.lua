@@ -1066,20 +1066,6 @@ local function SetStatus(tex, state)
     else tex:SetTexture("Interface\\COMMON\\Indicator-Gray"); tex:SetVertexColor(d[2], d[3], d[4], .9) end
 end
 
--- A box holding a link you can copy (click selects it all, Ctrl+C). Typing can't change it.
-function S.UI_LinkBox(parent, text)
-    local editBox = CreateFrame("EditBox", nil, parent, "InputBoxTemplate"); editBox:SetHeight(20); editBox:SetAutoFocus(false)
-
-    editBox:SetFontObject(S.FONT_SMALL); editBox:SetText(text); editBox:SetCursorPosition(0)
-    editBox:SetScript("OnEditFocusGained", function(self) self:HighlightText() end)
-    editBox:SetScript("OnMouseUp", function(self) self:HighlightText() end)
-    editBox:SetScript("OnTextChanged", function(self, user) if user then self:SetText(text); self:HighlightText() end end)
-    editBox:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
-    editBox:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
-
-    return editBox
-end
-
 -- The Sync tab: you, your partners, the last sync
 local function BuildSync(page)
     local y = 0
@@ -1452,7 +1438,7 @@ function S.UI_PartnerMenu(name)
         } },
         { text = "Offline sync...", func = function() S.UI_Offline(name) end },
         { text = "Compare", disabled = S.snaps[name] == nil, func = function() S.UI_Compare(name) end },
-        { text = "Catch up to them", disabled = S.snaps[name] == nil or not S.Opt("catchupTab", true), func = function() S.CatchupPick(name); S.UI_Tab("catchup") end },
+        { text = "Catch up to them", disabled = S.snaps[name] == nil, func = function() S.CatchupPick(name); S.UI_Tab("catchup") end },
         { text = "Quest sharing...", disabled = not inGrp, func = function() if S.UI_ShareWindow then S.UI_ShareWindow(name) end end },
         { text = "Show detailed info", func = function() S.UI_PartnerInfo(name) end },
         { text = "Show in tooltips and log", checked = partner and S.PartnerShown(partner), func = function() if partner then partner.show = (partner.show == false) and true or false; if S.UpdateQuestLogStatus then pcall(S.UpdateQuestLogStatus) end; S.UI_Update() end end },
@@ -1488,14 +1474,12 @@ local function UpdateSync(page)
 
     for _, partner in ipairs(partners) do if partner.on then enabled = enabled + 1; if S.PartnerOnline(partner.name) then online = online + 1 end end end
 
-    local autoOn = S.Opt("autoSync", true) and SterlingQuestDB.sync
-
     if #partners == 0 then
         SetStatus(c.dot, "offline"); c.title:SetText("No partners yet")
         c.sub:SetText("Click + Add and enter a friend's character name.")
     elseif online > 0 then
         SetStatus(c.dot, "online"); c.title:SetText(online .. " of " .. enabled .. " online")
-        c.sub:SetText(not SterlingQuestDB.sync and "Live sync is off. /sterling sync turns it on." or (autoOn and "Live sync and auto sync are on." or "Live sync on. Changes go out as they happen."))
+        c.sub:SetText(not SterlingQuestDB.sync and "Live sync is off. /sterling sync turns it on." or "Live sync and auto sync are on.")
     else
         SetStatus(c.dot, "offline"); c.title:SetText("Everyone offline")
         c.sub:SetText(enabled > 0 and "Nothing is sent while they're away." or "All partners are switched off.")
@@ -1672,7 +1656,7 @@ local function UpdateSync(page)
         end
     end
 
-    page.autoNote:SetText(autoOn and "Auto sync: at login, when partners come online, and every 5 min." or "Auto sync is off (Options > Sync).")
+    page.autoNote:SetText(SterlingQuestDB.sync and "Auto sync: at login, when partners come online, and every 5 min." or "")
     main.right:SetText("")
 end
 
@@ -2154,15 +2138,11 @@ local function BuildOptions(outer)
     flatShown()
 
     use("sync")
-    Section("Sync")
-    Row("Sync with anyone in my group who has Sterling", "groupSync", false, nil, "Off (default): partners are only ever added by you, with + Add on the Sync tab; anyone else who tries gets a one-time chat note to add them. On: everyone in your party or raid running Sterling is added and synced.")
-    Row("Auto sync", "autoSync", true, nil, "A quick sync after login and every loading screen, when a partner comes online or joins your group, and a check every 5 minutes.")
+    Section("Quest sharing")
     Row("Quest sharing hints in a group", "groupHints", true, nil, "When a partner joins your group: what each of you could share. Ask sends them a one-click Share prompt.")
     Section("Finding other Sterling users")
-    Row("Let others see I have Sterling", "discoverable", true, nil, "Answers a quiet hello from your party, guild and friends. Off: you can still invite people, but nobody finds you.")
-    Row("Look for Sterling users in my guild", "findGuild", true, nil, "One hello to the guild when you log in and every 15 minutes.")
+    Row("Let others see I have Sterling", "discoverable", true, nil, "Says a quiet hello to your party, guild and friends, and answers theirs. Off: you can still invite people, but nobody finds you.")
     Row("Chat line when someone in my party has Sterling", "partyNote", true, nil, "Once per person per session, with a link to invite them.")
-    Row("Chat line when a partner logs in", "loginNote", true, nil, "Shown when Sync chat detail is Simple or more. Quiet keeps chat to failures only.")
 
     do
         local bl = page:CreateFontString(nil, "OVERLAY", S.FONT_SMALL); bl:SetPoint("TOPLEFT", 4, y - 5); bl:SetTextColor(.84, .86, .92)
@@ -2179,7 +2159,7 @@ local function BuildOptions(outer)
         y = y - 28
     end
 
-    Row("Catch-up tab", "catchupTab", true, function() if S.UI_TabShown then S.UI_TabShown("catchup", S.Opt("catchupTab", true)) end if not S.Opt("catchupTab", true) and current == "catchup" then S.UI_Tab("sync") end end, "Quests a partner finished in a zone that you haven't, as a plan and a path. Needs Questie.")
+    Section("Catch-up")
 
     -- Rebuilds the catch-up path you're following after a Catch-up option changes
     local function catchupChanged()
@@ -2188,33 +2168,19 @@ local function BuildOptions(outer)
         S.UI_Update(); S.UI_ShareRefresh()
     end
 
-    Row("Catch-up: include quests they only picked up", "catchupLog", false, catchupChanged, "Off: Catch-up only lists quests your partner turned in. On: quests still sitting in their log are added too.")
-    Row("Catch-up: hide low-level (grey) quests", "catchupHideGrey", false, catchupChanged, "On: quests the game shows grey are left out, unless a later part of the chain your partner did isn't grey. Quests in your log always show. Quest sharing in a group leaves them out too: yours go by your partner's level.")
-    Row("Catch-up: hide unavailable quests", "catchupHideUnavailable", false, catchupChanged, "On: quests you can't take (another class or race, a profession, replaced by another quest...) are left out. Off: listed under Not available to you. Never in the path. Quest sharing in a group leaves out whatever can't be taken right now.")
-    Row("Catch-up: Shortest Path Forever leads to the next zone", "catchupTrips", true, function() S.Recalc(false) end, "When the next step of a Catch-up path is on another map, Shortest Path Forever shows the way there, with flights and boats. Sterling's arrow takes over again when you arrive. Turn off \"Follow TomTom's arrow\" in its own options, or it works out a new route at every step.")
+    Row("Include quests they only picked up", "catchupLog", false, catchupChanged, "Off: Catch-up only lists quests your partner turned in. On: quests still sitting in their log are added too.")
+    Row("Hide low-level (grey) quests", "catchupHideGrey", false, catchupChanged, "On: quests the game shows grey are left out, unless a later part of the chain your partner did isn't grey. Quests in your log always show. Quest sharing in a group leaves them out too: yours go by your partner's level.")
+    Row("Hide unavailable quests", "catchupHideUnavailable", false, catchupChanged, "On: quests you can't take (another class or race, a profession, replaced by another quest...) are left out. Off: listed under Not available to you. Never in the path. Quest sharing in a group leaves out whatever can't be taken right now.")
 
-    local r3 = Button(page, "Send my log now", 110); r3:SetPoint("TOPLEFT", 4, y); r3:SetScript("OnClick", function() S.SyncWith(nil, "send") end)
-
-    y = y - 28
-
-    Section("Sterling Quest Sync Companion app")
-    Note("Want syncing even when you're not online together? Try the optional Sterling Quest Sync Companion app. Copy the link below.")
-
-    y = y + 2
-
-    do
-        local eb = S.UI_LinkBox(page, S.APP_LINK); eb:SetPoint("TOPLEFT", 26, y); eb:SetPoint("RIGHT", page, "LEFT", OPT_W - 14, 0)
-
-        y = y - 28
+    if S.HasAddon("ShortestPathForever") then
+        Row("Shortest Path Forever leads to the next zone", "catchupTrips", true, function() S.Recalc(false) end, "When the next step of a Catch-up path is on another map, Shortest Path Forever shows the way there, with flights and boats. Sterling's arrow takes over again when you arrive. Turn off \"Follow TomTom's arrow\" in its own options, or it works out a new route at every step.")
     end
 
     Section("Chat detail")
-    Note("Quiet prints only failures. Simple adds the syncs you start. Advanced adds auto syncs, resends and timeouts. Full prints everything, for debugging.")
+    Note("Quiet prints only failures. Simple adds the syncs you start and partners logging in. Advanced adds auto syncs, resends and timeouts. Full prints everything, for debugging.")
 
-    for _, area in ipairs({ { "sync", "Sync" }, { "tooltip", "Tooltips" } }) do
-        Choice(area[2], { { 0, "Quiet" }, { 1, "Simple" }, { 2, "Advanced" }, { 3, "Full" } }, function() return S.ChatLevel(area[1]) end,
-            function(v) SterlingQuestDB.opts["chat_" .. area[1]] = v; SterlingQuestDB.opts["debug_" .. area[1]] = nil end)
-    end
+    Choice("Sync", { { 0, "Quiet" }, { 1, "Simple" }, { 2, "Advanced" }, { 3, "Full" } }, function() return S.ChatLevel("sync") end,
+        function(v) SterlingQuestDB.opts.chat_sync = v; SterlingQuestDB.opts.debug_sync = nil end)
 
     done("sync")
 
@@ -4010,15 +3976,6 @@ local function BuildMain()
         main.sep = sep
     end
 
-    -- Shows or hides one main window tab
-    S.UI_TabShown = function(key, shown)
-        if not tabs[key] then return end
-
-        tabs[key]:SetShown(shown)
-
-        if rawget(main, "Tabs") then S.LayoutTabs(main, main.Tabs) end
-    end
-
     -- sunken content panel behind the pages (WoW skin)
     local inset = S.Inset(main, nil)
 
@@ -4056,9 +4013,6 @@ local function BuildMain()
     BuildPath(pages.path)
 
     builders.sessions, builders.sync, builders.catchup = BuildSessions, BuildSync, BuildCatchup
-
-    if tabs.catchup then S.UI_TabShown("catchup", S.Opt("catchupTab", true)) end
-    if not S.Opt("catchupTab", true) then current = "path" end
 
     -- Options button in the title bar, left of the X
     main.optBtn = Button(main.top, "Options", 62); main.optBtn:SetPoint("RIGHT", main.close, "LEFT", -4, 0); main.optBtn:SetScale(.85)

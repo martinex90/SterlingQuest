@@ -15,11 +15,10 @@ print("stranger not added:", #S.Partners() == 1, "| one note:", #(function() loc
 SterlingQuestDB.opts.groupSync = true
 
 msgIn("REQ\t6", "Randompug-Forever")
-print("with group sync on, added:", S.FindPartner("Randompug") ~= nil)
+print("an old group sync setting does nothing, not added:", S.FindPartner("Randompug") == nil)
 
 IsInGroup = function() return true end; IsInRaid = function() return false end
-SterlingQuestDB.opts.groupSync = false
 
 local t = S.Targets(); local hasGroup = false; for _, x in ipairs(t) do if x.key == "GROUP" then hasGroup = true end end
 
-print("group sync off: no party broadcast:", not hasGroup)
+print("no party broadcast:", not hasGroup)

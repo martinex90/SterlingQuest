@@ -172,7 +172,7 @@ function S.TourStart()
     local steps = {}
 
     for _, st in ipairs(STEPS) do
-        if st.tab ~= "catchup" or S.Opt("catchupTab", true) then steps[#steps + 1] = st end
+        steps[#steps + 1] = st
     end
 
     SterlingQuestDB.opts.expanded = true          -- the small Path view hides the tabs
@@ -437,7 +437,7 @@ local HELP =
         { p = "Before that, you can still send a full copy. It arrives unsigned and your partner is asked to confirm it. That first full copy carries your half of the key; once each of you has imported one from the other, strings are signed." },
         { p = "A key swapped by string is only as private as the place you pasted it. A live sync is the safer way to swap." },
         { h = "Sterling Quest Sync Companion app (optional)" },
-        { p = "Want syncing even when you're not online together, without pasting strings? Try the optional Sterling Quest Sync Companion app, a Windows app that syncs your quests with friends when you play at different times. It carries your progress each way when you log out and in, and shows its status on the Sync tab. Options > Sync has the link in a box you can copy." },
+        { p = "Want syncing even when you're not online together, without pasting strings? Try the optional Sterling Quest Sync Companion app, a Windows app that syncs your quests with friends when you play at different times. It carries your progress each way when you log out and in, and shows its status on the Sync tab. It can put the original Sterling back over this version: turn off \"Keep the Sterling Quest Sync add-on up to date\" in its Settings." },
         { p = "After installing the Companion app, exit WoW completely and start it again. The app adds a small Companion add-on (Sterling Quest Sync Companion in your AddOns list), and WoW only finds new add-ons when the game starts, so /reload isn't enough. Then make sure it's ticked in AddOns at character select." },
         { p = "Your Sterling partners pair in the Companion app on their own the next time you're both online in game. Pairing codes are only for people who aren't your partners in Sterling yet." },
         { h = "What the statuses mean" },
