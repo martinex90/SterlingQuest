@@ -1627,6 +1627,8 @@ function S.SyncSystemMessage(text)
             who = who:gsub("^%[", ""):gsub("%]$", ""):gsub("^'", ""):gsub("'$", "")
 
             if S.FindPartner(who) then dbg("sync", "|cffff9b92game says|r: " .. text) end
+
+            S.InviteAway(who)
         end
     end
 
@@ -3061,6 +3063,8 @@ end
 function S.PendingInvite(name) return S.FindInvite(name) ~= nil end
 
 S.INVITE_AGAIN = 60   -- seconds before the Add window offers to send an invite again
+S.INVITE_RETRY = { 45, 180 }   -- seconds after which an unanswered invite goes out again by itself
+S.INVITE_CLOSED = 300   -- a prompt closed without an answer isn't shown again for this long
 
 -- Seconds since the open invite to someone was sent, nil without one
 function S.InviteAge(name)
@@ -3263,6 +3267,29 @@ end
 
 local invitedNow = {}   -- who got an invite this session
 
+-- Sends an open invite again without a word: it, or their yes, may have been lost on a loading screen.
+-- The same code, so it's still one invite, and a copy that already has us on its list says yes again.
+local function inviteAgain(name, invite)
+    if invite.away then return end   -- the game said they aren't online
+
+    local online, src = S.PartnerStatus(name)
+
+    if src and not online then return end
+
+    dbg("sync", "no answer yet from " .. name .. ": sending the invite again")
+    send("INV\t" .. invite.code, { chan = "WHISPER", target = name })
+end
+
+-- We were on a loading screen: a yes may have come in just then. Once per invite, and only for recent ones.
+function S.InvitesAfterLoading()
+    for name, invite in pairs(S.Invites()) do
+        if not invite.loaded and time() - invite.at < 3600 then invite.loaded = true; inviteAgain(name, invite) end
+    end
+end
+
+-- The game says someone isn't online: no more invites to them by themselves
+function S.InviteAway(name) local _, invite = S.FindInvite(name); if invite then invite.away = true end end
+
 -- Invites someone to sync: they get a prompt to accept. "auto": sent by Sterling itself (S.InviteBack)
 function S.Invite(name, auto)
     name = shortName(name); if not name or name == "" or S.IsMe(name) then return end
@@ -3277,10 +3304,15 @@ function S.Invite(name, auto)
     if key then S.Invites()[key] = nil end
     if partner and not auto then partner.saidNo = nil end
 
-    S.Invites()[name] = { code = code, at = time() }
+    local invite = { code = code, at = time() }
+
+    S.Invites()[name] = invite
     invitedNow[name] = true
 
     send("INV\t" .. code, { chan = "WHISPER", target = name })
+
+    -- only while this very invite is open: answered, or sent again by hand, and these stop
+    for _, after in ipairs(S.INVITE_RETRY) do C_Timer.After(after, function() if S.Invites()[name] == invite then inviteAgain(name, invite) end end) end
 
     if auto then msg(S.PartnerLabel(name) .. "'s Sterling doesn't have you on its Sync list, so it's been sent an invite. They get a prompt to accept.")
     else msg("Invite sent to " .. name .. ". They get a prompt to accept (none if you're already on their list).") end
@@ -4378,7 +4410,7 @@ frame:SetScript("OnEvent", function(_, ev, a1, a2, a3, a4)
                 end
             end
 
-            S.Recalc(false); S.RequestPartner(); S.ScheduleBroadcast()
+            S.Recalc(false); S.RequestPartner(); S.ScheduleBroadcast(); S.InvitesAfterLoading()
 
             if S.CatchupRestore then S.Safe("catch-up", S.CatchupRestore) end
         end)
