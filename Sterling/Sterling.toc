@@ -3,8 +3,8 @@
 ## Notes: Unofficial test build by martinex90, based on Sterling Quest Sync by Sterling. Sync quest logs with friends, catch up on what they have done, and follow the way there step by step with an arrow. Works with Questie and TomTom.
 ## Author: Sterling, modified by martinex90
 ## X-Website: https://github.com/martinex90/SterlingQuest
-## Version: 0.3.22.20
-## X-Build: 322020
+## Version: 0.3.22.21
+## X-Build: 322021
 ## X-Credits: Works with Questie (the Questie team) and TomTom (Cladhaire). Bundles ChatThrottleLib (Mikk), LibDeflate (Haoqian He) and LibStub.
 ## IconTexture: Interface\AddOns\Sterling\Media\icon
 ## SavedVariables: SterlingQuestAccountDB
