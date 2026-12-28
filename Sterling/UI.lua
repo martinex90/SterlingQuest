@@ -2966,13 +2966,12 @@ local pendingJoin
 function S.OnPartnerJoined(name)
     if not S.Opt("groupHints", true) then return end
 
-    -- Opens the sharing window if there's anything to share
+    -- Opens the sharing window if one of you can take a quest from the other right now (those come first in the lists)
     local function open()
         local candidates = S.ShareCandidates(name)
+        local theirs, mine = candidates.theirs[1], candidates.mine[1]
 
-        if #candidates.theirs == 0 and #candidates.mine == 0 then return end
-
-        S.UI_ShareWindow(name)
+        if (theirs and theirs.ok) or (mine and mine.ok) then S.UI_ShareWindow(name) end
     end
 
     if S.InCombat() then pendingJoin = name return end
