@@ -40,4 +40,22 @@ for _ in range(5): roster("off", 60)
 roster("on", 5)
 check("Quiet sync chat: no line", notes() == base + 1, notes())
 check("no Lua errors", P.errors() == 0, P.errors())
+# ---------- the sharing window when a partner joins your group
+GACC = 'SterlingQuestAccountDB = { welcomed = true, tour = true, hints = { catchup = true, path = true, sessions = true, sync = true }, told = { Questie = true, TomTom = true } }'
+GROUPED = '''IsInGroup = function() return true end; IsInRaid = function() return false end; GetNumGroupMembers = function() return 2 end; UnitIsConnected = function() return true end
+local unitName = UnitName; UnitName = function(u) if u == "party1" then return "Brannoc Ashvale" elseif u == "party2" then return nil end return unitName(u) end'''
+def grouping(event_alone=False, already=False):
+    sim.reset()
+    g = sim.Player("Kaelith Emberfall", [(188, "Tiger Mastery")], [185], account=GACC, sv='SterlingQuestDB = { partners = { { name = "Brannoc Ashvale", on = true } } }', pre=GROUPED if already else None)
+    h = sim.Player("Brannoc Ashvale", [(200, "Raptor Mastery")], [185], account=GACC); h.S.AddPartner("Kaelith Emberfall", True)
+    if already or event_alone: g.fire("GROUP_ROSTER_UPDATE")
+    sim.pump(20); g.S.SyncWith("Brannoc Ashvale", "full"); sim.pump(40)
+    if not already: g.lua(GROUPED)
+    g.fire("GROUP_ROSTER_UPDATE"); sim.pump(1); g.fire("GROUP_ROSTER_UPDATE"); sim.pump(10)
+    return g, g.ev('SterlingQuestShare ~= nil and SterlingQuestShare:IsShown() == true')
+g, up = grouping(); check("a partner joins, the first group event since login: the sharing window opens", up); e = g.errors()
+g, up = grouping(event_alone=True); check("a group event before that changes nothing", up); e += g.errors()
+g.lua('SterlingQuestShare:Hide()'); g.fire("GROUP_ROSTER_UPDATE"); sim.pump(10); check("once per join", not g.ev('SterlingQuestShare:IsShown()'))
+g, up = grouping(already=True); check("a /reload while grouped isn't a join", not up); e += g.errors()
+check("no Lua errors (grouping)", e == 0, e)
 print("ALL OK" if ok else "FAILED")

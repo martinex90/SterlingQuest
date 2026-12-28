@@ -961,6 +961,15 @@ local function inGroup(name)
     return false
 end
 
+-- The partners in your group right now: name -> true
+local function partnersInGroup()
+    local here = {}
+
+    for _, partner in ipairs(S.Partners()) do if partner.on and inGroup(partner.name) then here[partner.name] = true end end
+
+    return here
+end
+
 -- Group sync (Options > Sync, off by default): talk to the whole party or raid at once and accept
 -- anyone there who runs Sterling. Off: only your Sync list, each one whispered, group or not.
 local function groupSync() return S.Opt("groupSync", false) end   -- off by default: partners are added by hand
@@ -4278,6 +4287,9 @@ frame:SetScript("OnEvent", function(_, ev, a1, a2, a3, a4)
         if not S.appRead then S.appRead = true; C_Timer.After(2, function() S.Safe("reading new progress from the Companion app", S.AppInbox) end) end
 
         C_Timer.After(3, function()
+            -- who is already here, noted now: alone at login there may be no roster event until a partner joins
+            S.inGroupWith = S.inGroupWith or partnersInGroup()
+
             if SterlingQuestDB.following then S.FollowSession(S.FindSession(SterlingQuestDB.following), false) end
 
             -- your name is certain by now (it can be missing while the addon first loads): drop yourself if listed
@@ -4317,26 +4329,18 @@ frame:SetScript("OnEvent", function(_, ev, a1, a2, a3, a4)
         S.GroupHello()
 
         -- a partner joined (or we joined them): sync, and offer quest sharing
-        -- the first roster event after login just records who is already here (a /reload mid-group isn't a join)
-        local first = S.inGroupWith == nil
-
-        S.inGroupWith = S.inGroupWith or {}
-
-        local now = {}
-
-        for _, partner in ipairs(S.Partners()) do
-            if partner.on and inGroup(partner.name) then
-                now[partner.name] = true
-
-                if not first and not S.inGroupWith[partner.name] then
-                    S.AutoSync(partner.name, "joined the group")
-
-                    if S.OnPartnerJoined then S.Safe("group hints", S.OnPartnerJoined, partner.name) end
-                end
-            end
-        end
+        -- a roster event right after login just records who is already here (a /reload mid-group isn't a join)
+        local before, now = S.inGroupWith, partnersInGroup()
 
         S.inGroupWith = now
+
+        for name in pairs(now) do
+            if before and not before[name] then
+                S.AutoSync(name, "joined the group")
+
+                if S.OnPartnerJoined then S.Safe("group hints", S.OnPartnerJoined, name) end
+            end
+        end
 
         if S.UI_ShareRefresh then S.UI_ShareRefresh() end
 
