@@ -97,4 +97,20 @@ for f in glob.glob(os.path.join(sim.SRC, "*.lua")):
         for m in re.finditer(r'"((?:[^"\\]|\\.)*)"', code):
             if re.search(r"Sterling Sync|Sterling Quest Sync app|helper add-on|Quest Tracker", m.group(1)): old.append(os.path.basename(f) + ":" + str(i))
 check("no old app names in visible text", not old, old)
+# ---------- live sync has no switch in Options any more: partners are ticked on the Sync tab, /sterling sync pauses everyone
+TEXT = '''function(want) local function walk(o) if o._shown == false then return end if o._kind == "FontString" and tostring(o._text or ""):find(want, 1, true) then return true end
+    for _, c in ipairs(o._children or {}) do if walk(c) then return true end end end return walk(SterlingQuestFrame) or false end'''
+seen = lambda P, want: P.L.eval(TEXT)(want)
+login = lambda sv: sim.Player("Kaelith Emberfall", [(188, "Tiger Mastery")], [185], account=ACC, sv=sv, pre=FRIEND % "Brannoc Ashvale")
+sim.reset()
+O = login('SterlingQuestDB = { sync = false, opts = { syncopt = false } }')
+check("switched off in the old Options: on again, once", O.ev('SterlingQuestDB.sync == true and SterlingQuestDB.opts.syncopt == nil'))
+O = login('SterlingQuestDB = { sync = false, opts = {}, partners = { { name = "Brannoc Ashvale", on = true } } }')
+check("paused with /sterling sync: stays paused", O.ev('SterlingQuestDB.sync == false'))
+O.L.eval('function(S) S.UI_Toggle(true); S.UI_Tab("sync"); S.UI_Update() end')(O.S)
+check("the Sync tab says how to turn it on", seen(O, "Live sync is off. /sterling sync turns it on."))
+O.L.eval('function(S) SlashCmdList.STERLINGQUEST("sync"); S.UI_Update() end')(O.S)
+check("and that does it", O.ev('SterlingQuestDB.sync == true') and not seen(O, "Live sync is off"))
+src = open(os.path.join(sim.SRC, "UI.lua"), encoding="utf-8").read()
+check("no live sync row in Options, Auto sync still there", '"syncopt"' not in src and 'Row("Auto sync", "autoSync"' in src)
 print("ALL OK" if ok else "SOME FAILED")
