@@ -494,17 +494,19 @@ local function myStamp()
     return table.concat({ done, doneIds, held, heldIds, ready }, "/")
 end
 
--- How many levels under you a quest can be before the game shows it grey, or nil when the client doesn't say
+-- Asks one of the game's functions for a grey range: a number of levels, or nil
+local function askRange(fn, unit)
+    if type(fn) ~= "function" then return nil end
+
+    local ok, range = pcall(fn, unit)
+
+    if ok and type(range) == "number" and range > 0 then return range end
+end
+
+-- How many levels under you a quest can be before the game shows it grey, or nil when the client doesn't say.
+-- WoW Forever has it as C_QuestLog.GetTrivialRange, other clients under one of the other names.
 local function greyRange()
-    for _, fnName in ipairs({ "UnitQuestTrivialLevelRange", "GetQuestGreenRange" }) do
-        local fn = _G[fnName]
-
-        if type(fn) == "function" then
-            local ok, range = pcall(fn, "player")
-
-            if ok and type(range) == "number" and range > 0 then return range end
-        end
-    end
+    return askRange(C_QuestLog and C_QuestLog.GetTrivialRange) or askRange(UnitQuestTrivialLevelRange, "player") or askRange(GetQuestGreenRange, "player")
 end
 
 -- Is this quest grey for you? No when Questie doesn't know its level (or it scales with yours).
