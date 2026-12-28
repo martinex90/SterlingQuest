@@ -3832,6 +3832,7 @@ end
 
 -- The prompt the other player sees when you invite them.
 local invQueue = {}
+local invClosed = {}   -- code -> GetTime() when its prompt was closed without an answer
 
 -- Shows the next invite prompt
 local function showInvite()
@@ -3848,10 +3849,14 @@ local function showInvite()
         invWin.yes = Button(invWin, "Accept", 76); invWin.no = Button(invWin, "Not now", 76)
 
         invWin.yes:SetPoint("BOTTOMRIGHT", invWin, "BOTTOM", -3, 10); invWin.no:SetPoint("BOTTOMLEFT", invWin, "BOTTOM", 3, 10)
-        invWin:HookScript("OnHide", function() C_Timer.After(0.3, showInvite) end)
+        invWin:HookScript("OnHide", function()
+            if not invWin.answered and invWin.item then invClosed[invWin.item.code] = GetTime() end
+
+            C_Timer.After(0.3, showInvite)
+        end)
     end
 
-    invWin.item = item
+    invWin.item, invWin.answered = item, nil
 
     invWin.text:SetText("|cffffd100" .. item.from .. "|r wants to sync quest logs with you.\nAccept adds each of you to the other's Sync list.")
     invWin.yes:SetScript("OnClick", function() invWin.answered = true; invWin:Hide(); S.AcceptInvite(item.from, item.code) end)
@@ -3862,6 +3867,8 @@ end
 
 -- Someone invited you to sync
 function S.UI_InvitePrompt(from, code)
+    if invClosed[code] and GetTime() - invClosed[code] < S.INVITE_CLOSED then return end   -- closed it a moment ago: it's not asked again by itself
+
     for _, item in ipairs(invQueue) do if item.from == from then item.code = code return end end
 
     -- sent again while the prompt is up: one prompt is enough
