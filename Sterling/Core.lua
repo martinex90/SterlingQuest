@@ -4212,6 +4212,10 @@ frame:SetScript("OnEvent", function(_, ev, a1, a2, a3, a4)
         SterlingQuestAccountDB.told = SterlingQuestAccountDB.told or {}
 
         if SterlingQuestDB.sync == nil then SterlingQuestDB.sync = true end
+        if SterlingQuestDB.opts.syncopt == false then SterlingQuestDB.sync = true end   -- it had a switch in Options: nobody stays stuck on off
+
+        SterlingQuestDB.opts.syncopt = nil
+
         if SterlingQuestDB.path == nil then SterlingQuestDB.path = true end
         if C_ChatInfo and C_ChatInfo.RegisterAddonMessagePrefix then C_ChatInfo.RegisterAddonMessagePrefix(S.PREFIX)
         elseif RegisterAddonMessagePrefix then RegisterAddonMessagePrefix(S.PREFIX) end

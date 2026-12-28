@@ -1444,7 +1444,7 @@ local function UpdateSync(page)
         c.sub:SetText("Click + Add and enter a friend's character name.")
     elseif online > 0 then
         SetStatus(c.dot, "online"); c.title:SetText(online .. " of " .. enabled .. " online")
-        c.sub:SetText(not SterlingQuestDB.sync and "Live sync is off (Options). Nothing is sent." or (autoOn and "Live sync and auto sync are on." or "Live sync on. Changes go out as they happen."))
+        c.sub:SetText(not SterlingQuestDB.sync and "Live sync is off. /sterling sync turns it on." or (autoOn and "Live sync and auto sync are on." or "Live sync on. Changes go out as they happen."))
     else
         SetStatus(c.dot, "offline"); c.title:SetText("Everyone offline")
         c.sub:SetText(enabled > 0 and "Nothing is sent while they're away." or "All partners are switched off.")
@@ -2102,7 +2102,6 @@ local function BuildOptions(outer)
 
     use("sync")
     Section("Sync")
-    Row("Live sync with partner or group", "syncopt", true, function() SterlingQuestDB.sync = S.Opt("syncopt", true) end, "Partners are added and managed in the Sync tab.")
     Row("Sync with anyone in my group who has Sterling", "groupSync", false, nil, "Off (default): partners are only ever added by you, with + Add on the Sync tab; anyone else who tries gets a one-time chat note to add them. On: everyone in your party or raid running Sterling is added and synced.")
     Row("Auto sync", "autoSync", true, nil, "A quick sync when you log in, when a partner comes online or joins your group, and a check every 5 minutes.")
     Row("Quest sharing hints in a group", "groupHints", true, nil, "When a partner joins your group: what each of you could share. Ask sends them a one-click Share prompt.")
